@@ -1,0 +1,12 @@
+import { chromium } from 'playwright';
+const errs=[];
+const b=await chromium.launch(); const p=await b.newPage({viewport:{width:1500,height:950}});
+p.on('pageerror',e=>errs.push(e.message.slice(0,160)));
+p.on('console',m=>{if(m.type()==='error')errs.push(m.text().slice(0,160));});
+await p.goto('file:///home/user/marchcore.html'); await p.waitForTimeout(2500);
+await p.getByText(/Administrador/i).first().click(); await p.waitForTimeout(2000);
+await p.getByText('Estudio de Coreografías').first().click(); await p.waitForTimeout(2000);
+await p.screenshot({path:'shots/30-standalone.png'});
+const t=await p.locator('body').innerText();
+console.log('standalone OK:', t.replace(/\n+/g,' | ').slice(0,180));
+await b.close(); console.log('errors',errs.length); errs.slice(0,5).forEach(e=>console.log(' -',e));

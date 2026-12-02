@@ -1,0 +1,11 @@
+import { chromium } from 'playwright';
+const errs=[];
+const b=await chromium.launch(); const p=await b.newPage({viewport:{width:1600,height:1000}});
+p.on('pageerror',e=>errs.push(e.message.slice(0,150)));
+await p.goto('http://localhost:3000/',{waitUntil:'networkidle'});
+await p.getByText(/Administrador/i).first().click(); await p.waitForTimeout(1200);
+await p.getByText('Panel Principal').first().click(); await p.waitForTimeout(2000);
+await p.screenshot({path:'shots/40-dashboard.png'});
+await p.getByText('Estudiantes',{exact:true}).first().click(); await p.waitForTimeout(1500);
+await p.screenshot({path:'shots/41-estudiantes.png'});
+await b.close(); console.log('errors',errs.length);

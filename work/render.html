@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Render Mermaid</title>
+<style>
+  body { margin: 0; background: #ffffff; font-family: 'Segoe UI', Arial, sans-serif; }
+  #stage { display: inline-block; padding: 16px; background: #ffffff; }
+</style>
+<script src="/node_modules/mermaid/dist/mermaid.min.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+  window.__ready = false;
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: 'loose',
+    theme: 'base',
+    fontFamily: "'Segoe UI', Arial, sans-serif",
+    themeVariables: {
+      background: '#ffffff',
+      primaryColor: '#E8F1FB',
+      primaryTextColor: '#0A1628',
+      primaryBorderColor: '#1E5C96',
+      secondaryColor: '#F4E9D8',
+      tertiaryColor: '#EEF2F6',
+      lineColor: '#31506E',
+      textColor: '#0A1628',
+      fontSize: '15px',
+      clusterBkg: '#F7FAFD',
+      clusterBorder: '#9DB6CE',
+      edgeLabelBackground: '#ffffff',
+      actorBkg: '#DCEBFA',
+      actorBorder: '#1E5C96',
+      actorTextColor: '#0A1628',
+      signalColor: '#31506E',
+      signalTextColor: '#0A1628',
+      labelBoxBkgColor: '#E8F1FB',
+      labelBoxBorderColor: '#1E5C96',
+      noteBkgColor: '#FFF6DA',
+      noteBorderColor: '#C9A227',
+      noteTextColor: '#3B2F00',
+      sequenceNumberColor: '#ffffff'
+    },
+    flowchart: { htmlLabels: true, curve: 'basis', useMaxWidth: false },
+    sequence: { useMaxWidth: false, mirrorActors: false, actorFontSize: 15, noteFontSize: 14, messageFontSize: 14, wrap: true },
+    er: { useMaxWidth: false, entityPadding: 12, fontSize: 14 }
+  });
+  window.renderDiagram = async (id, code) => {
+    const stage = document.getElementById('stage');
+    stage.innerHTML = '';
+    const { svg } = await mermaid.render('svg-' + id.replace(/[^a-z0-9-]/gi, ''), code);
+    stage.innerHTML = svg;
+    return true;
+  };
+  window.__ready = true;
+</script>
+</body>
+</html>

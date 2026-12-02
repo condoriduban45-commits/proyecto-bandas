@@ -1,0 +1,14 @@
+import { chromium } from 'playwright';
+const errs=[];
+const b=await chromium.launch(); const p=await b.newPage({viewport:{width:1600,height:1000}});
+p.on('pageerror',e=>errs.push(e.message.slice(0,200)));
+p.on('console',m=>{if(m.type()==='error')errs.push(m.text().slice(0,200));});
+await p.goto('http://localhost:3000/',{waitUntil:'networkidle'});
+await p.getByText(/Administrador/i).first().click(); await p.waitForTimeout(1500);
+await p.getByText('Creación de Partituras').first().click(); await p.waitForTimeout(2500);
+await p.screenshot({path:'shots/20-score.png'});
+const clip = await p.locator('svg').first().boundingBox().catch(()=>null);
+await p.screenshot({path:'shots/21-score-zoom.png', clip:{x:700,y:230,width:880,height:560}});
+await p.getByText('Estudio de Coreografías').first().click(); await p.waitForTimeout(2000);
+await p.screenshot({path:'shots/22-drill.png'});
+await b.close(); console.log('errors',errs.length); errs.slice(0,5).forEach(e=>console.log(' -',e));

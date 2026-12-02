@@ -1,0 +1,39 @@
+{
+  "name": "marching-band-manager",
+  "private": true,
+  "version": "2.5.0",
+  "description": "MARCHCORE — Sistema Integral de Gestión, Partituras y Coreografías para Bandas de Guerra y Marching Bands",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 3000",
+    "dev:server": "npm --prefix server run dev",
+    "build": "tsc -b && vite build",
+    "build:server": "npm --prefix server run build",
+    "preview": "vite preview --host 0.0.0.0 --port 3000",
+    "prisma:generate": "npm --prefix server run prisma:generate",
+    "prisma:migrate": "npm --prefix server run prisma:migrate",
+    "prisma:deploy": "npm --prefix server run prisma:deploy",
+    "prisma:seed": "npm --prefix server run prisma:seed"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.48.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.475.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwind-merge": "^3.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "mermaid": "^11.17.2",
+    "playwright": "^1.65.1",
+    "postcss": "^8.5.1",
+    "tailwindcss": "^3.4.17",
+    "typescript": "~5.6.2",
+    "vite": "^6.0.5"
+  }
+}

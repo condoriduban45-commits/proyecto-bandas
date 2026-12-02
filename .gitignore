@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+shots/
+work/origen/
+work/__pycache__/
+__pycache__/
+.DS_Store
+*.log
+.env
+.env.local
+server/node_modules/
+server/dist/
+server/uploads/
+server/.env
+server/.env.local

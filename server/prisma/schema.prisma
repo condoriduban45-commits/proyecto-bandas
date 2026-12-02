@@ -1,0 +1,658 @@
+// =============================================================================
+// MARCHCORE — ESQUEMA PRISMA PARA POSTGRESQL (NEON)
+// Cubre los 16 dominios funcionales sin tablas redundantes.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// -----------------------------------------------------------------------------
+// 1 y 2. ROLES, PERMISOS Y USUARIOS (INCLUYE INSTRUCTORES)
+// -----------------------------------------------------------------------------
+enum RoleCode {
+  Administrador
+  Instructor
+  Asistente
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  codigo      RoleCode @unique
+  nombre      String   @db.VarChar(80)
+  descripcion String?
+  permisos    Json     @default("{}")
+  creadoEn    DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  usuarios User[]
+
+  @@map("roles")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  rolId        String    @map("rol_id") @db.Uuid
+  nombre       String    @db.VarChar(120)
+  email        String    @unique @db.VarChar(160)
+  passwordHash String    @map("password_hash")
+  cargo        String    @default("") @db.VarChar(100)
+  institucion  String    @default("") @db.VarChar(160)
+  telefono     String    @default("") @db.VarChar(40)
+  avatarUrl    String    @default("MB") @map("avatar_url")
+  biografia    String    @default("")
+  especialidad String?   @db.VarChar(120)
+  activo       Boolean   @default(true)
+  ultimoAcceso DateTime? @map("ultimo_acceso") @db.Timestamptz(6)
+  creadoEn     DateTime  @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  rol                    Role               @relation(fields: [rolId], references: [id], onDelete: Restrict)
+  bandasResponsable      Band[]             @relation("BandInstructor")
+  asignacionesInstructor BandInstructor[]
+  prestamosAutorizados   InstrumentLoan[]   @relation("LoanAuthorizer")
+  devolucionesRecibidas  InstrumentLoan[]   @relation("LoanReceiver")
+  coreografiasCreadas    Choreography[]
+  composicionesCreadas   Composition[]
+  archivosPartituraIO    ScoreFileLog[]
+  archivosSubidos        MediaFile[]
+  bitacora               ActivityLog[]
+
+  @@index([rolId])
+  @@index([activo])
+  @@map("usuarios")
+}
+
+// -----------------------------------------------------------------------------
+// 3, 4, 5 y 6. BANDAS, SECCIONES, INSTRUCTORES POR SECCIÓN Y ESTUDIANTES
+// -----------------------------------------------------------------------------
+enum BandStatus {
+  Activa
+  EnPreparacion
+  EnGira
+  Inactiva
+}
+
+model Band {
+  id                    String     @id @default(uuid()) @db.Uuid
+  nombre                String     @db.VarChar(150)
+  institucion           String     @db.VarChar(180)
+  logotipo              String     @default("🎺")
+  ubicacion             String     @db.VarChar(150)
+  fechaCreacion         DateTime   @map("fecha_creacion") @db.Date
+  descripcion           String     @default("")
+  instructorId          String?    @map("instructor_id") @db.Uuid
+  instructorResponsable String     @map("instructor_responsable") @db.VarChar(120)
+  cantidadMeta          Int        @default(60) @map("cantidad_meta")
+  estado                BandStatus @default(Activa)
+  colorDistintivo       String     @default("#38BDF8") @map("color_distintivo") @db.VarChar(20)
+  creadoEn              DateTime   @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn         DateTime   @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  instructor          User?              @relation("BandInstructor", fields: [instructorId], references: [id], onDelete: SetNull)
+  instructores        BandInstructor[]
+  estudiantes         Student[]
+  instrumentos        Instrument[]
+  archivosMusicales   MusicLibraryItem[]
+  coreografias        Choreography[]
+  ensayos             Rehearsal[]
+  eventos             Event[]
+  repertorios         Repertoire[]
+  composiciones       Composition[]
+
+  @@index([instructorId])
+  @@index([estado])
+  @@map("bandas")
+}
+
+model Section {
+  id          String  @id @default(uuid()) @db.Uuid
+  codigo      String  @unique @db.VarChar(40)
+  nombre      String  @unique @db.VarChar(80)
+  colorHex    String  @default("#38BDF8") @map("color_hex") @db.VarChar(20)
+  orden       Int     @default(1)
+  descripcion String?
+
+  estudiantes  Student[]
+  instructores BandInstructor[]
+
+  @@map("secciones")
+}
+
+model BandInstructor {
+  id        String   @id @default(uuid()) @db.Uuid
+  bandaId   String   @map("banda_id") @db.Uuid
+  usuarioId String   @map("usuario_id") @db.Uuid
+  seccionId String?  @map("seccion_id") @db.Uuid
+  rolBanda  String   @default("Instructor de Sección") @map("rol_banda") @db.VarChar(80)
+  asignadoEn DateTime @default(now()) @map("asignado_en") @db.Timestamptz(6)
+
+  banda   Band     @relation(fields: [bandaId], references: [id], onDelete: Cascade)
+  usuario User     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  seccion Section? @relation(fields: [seccionId], references: [id], onDelete: SetNull)
+
+  @@unique([bandaId, usuarioId, seccionId])
+  @@index([bandaId])
+  @@index([usuarioId])
+  @@map("banda_instructores")
+}
+
+enum StudentStatus {
+  Activo
+  Inactivo
+}
+
+model Student {
+  id               String        @id @default(uuid()) @db.Uuid
+  bandaId          String        @map("banda_id") @db.Uuid
+  seccionId        String?       @map("seccion_id") @db.Uuid
+  numeroIntegrante String        @map("numero_integrante") @db.VarChar(20)
+  nombreCompleto   String        @map("nombre_completo") @db.VarChar(150)
+  fotografiaUrl    String        @default("") @map("fotografia_url")
+  edad             Int
+  curso            String        @db.VarChar(60)
+  instrumento      String        @db.VarChar(80)
+  seccion          String        @db.VarChar(60)
+  fechaIngreso     DateTime      @map("fecha_ingreso") @db.Date
+  observaciones    String        @default("")
+  estado           StudentStatus @default(Activo)
+  creadoEn         DateTime      @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn    DateTime      @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  banda               Band                  @relation(fields: [bandaId], references: [id], onDelete: Cascade)
+  seccionRef          Section?              @relation(fields: [seccionId], references: [id], onDelete: SetNull)
+  instrumentosCargo   Instrument[]          @relation("CurrentHolder")
+  asignaciones        InstrumentLoan[]
+  asistencias         RehearsalAttendance[]
+  posicionesCampo     PerformerPosition[]
+
+  @@unique([bandaId, numeroIntegrante])
+  @@index([bandaId])
+  @@index([seccion])
+  @@index([seccionId])
+  @@map("estudiantes")
+}
+
+// -----------------------------------------------------------------------------
+// 7 y 8. INVENTARIO DE INSTRUMENTOS, PRÉSTAMOS Y DEVOLUCIONES
+// -----------------------------------------------------------------------------
+enum InstrumentStatus {
+  Disponible
+  Prestado
+  EnMantenimiento
+  Danado
+}
+
+model Instrument {
+  id                       String           @id @default(uuid()) @db.Uuid
+  bandaId                  String           @map("banda_id") @db.Uuid
+  nombre                   String           @db.VarChar(100)
+  tipo                     String           @db.VarChar(60)
+  marca                    String           @db.VarChar(80)
+  modelo                   String           @db.VarChar(80)
+  numeroSerie              String           @unique @map("numero_serie") @db.VarChar(80)
+  estado                   InstrumentStatus @default(Disponible)
+  responsableEstudianteId  String?          @map("responsable_estudiante_id") @db.Uuid
+  responsableNombre        String           @default("En Almacén Central") @map("responsable_nombre") @db.VarChar(150)
+  fechaAsignacion          DateTime?        @map("fecha_asignacion") @db.Date
+  observaciones            String           @default("")
+  creadoEn                 DateTime         @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn            DateTime         @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  banda       Band             @relation(fields: [bandaId], references: [id], onDelete: Cascade)
+  responsable Student?         @relation("CurrentHolder", fields: [responsableEstudianteId], references: [id], onDelete: SetNull)
+  asignaciones InstrumentLoan[]
+
+  @@index([bandaId, estado])
+  @@index([responsableEstudianteId])
+  @@map("instrumentos")
+}
+
+enum LoanStatus {
+  Activo
+  Devuelto
+}
+
+model InstrumentLoan {
+  id              String     @id @default(uuid()) @db.Uuid
+  instrumentoId   String     @map("instrumento_id") @db.Uuid
+  estudianteId    String     @map("estudiante_id") @db.Uuid
+  fechaAsignacion DateTime   @default(now()) @map("fecha_asignacion") @db.Date
+  fechaDevolucion DateTime?  @map("fecha_devolucion") @db.Date
+  estadoPrestamo  LoanStatus @default(Activo) @map("estado_prestamo")
+  estadoEntrega   String     @default("Óptimo") @map("estado_entrega") @db.VarChar(60)
+  estadoDevolucion String?   @map("estado_devolucion") @db.VarChar(60)
+  observaciones   String     @default("")
+  autorizadoPorId String?    @map("autorizado_por_id") @db.Uuid
+  devueltoAId     String?    @map("devuelto_a_id") @db.Uuid
+  creadoEn        DateTime   @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  instrumento   Instrument @relation(fields: [instrumentoId], references: [id], onDelete: Cascade)
+  estudiante    Student    @relation(fields: [estudianteId], references: [id], onDelete: Cascade)
+  autorizadoPor User?      @relation("LoanAuthorizer", fields: [autorizadoPorId], references: [id], onDelete: SetNull)
+  devueltoA     User?      @relation("LoanReceiver", fields: [devueltoAId], references: [id], onDelete: SetNull)
+
+  @@index([instrumentoId, estadoPrestamo])
+  @@index([estudianteId])
+  @@map("asignaciones")
+}
+
+// -----------------------------------------------------------------------------
+// 9 y 10. ENSAYOS, ASISTENCIA Y EVENTOS
+// -----------------------------------------------------------------------------
+enum AttendanceStatus {
+  Presente
+  Ausente
+  Retraso
+  Justificado
+}
+
+model Rehearsal {
+  id            String   @id @default(uuid()) @db.Uuid
+  bandaId       String   @map("banda_id") @db.Uuid
+  fecha         DateTime @db.Date
+  horaInicio    String   @map("hora_inicio") @db.VarChar(10)
+  horaFin       String   @map("hora_fin") @db.VarChar(10)
+  lugar         String   @db.VarChar(150)
+  seccion       String   @default("Banda Completa") @db.VarChar(80)
+  objetivo      String
+  actividades   Json     @default("[]")
+  observaciones String   @default("")
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  banda       Band                  @relation(fields: [bandaId], references: [id], onDelete: Cascade)
+  asistencias RehearsalAttendance[]
+
+  @@index([bandaId, fecha])
+  @@map("ensayos")
+}
+
+model RehearsalAttendance {
+  id           String           @id @default(uuid()) @db.Uuid
+  ensayoId     String           @map("ensayo_id") @db.Uuid
+  estudianteId String           @map("estudiante_id") @db.Uuid
+  estado       AttendanceStatus
+  nota         String           @default("")
+  registradoEn DateTime         @default(now()) @map("registrado_en") @db.Timestamptz(6)
+
+  ensayo     Rehearsal @relation(fields: [ensayoId], references: [id], onDelete: Cascade)
+  estudiante Student   @relation(fields: [estudianteId], references: [id], onDelete: Cascade)
+
+  @@unique([ensayoId, estudianteId])
+  @@index([ensayoId])
+  @@index([estudianteId])
+  @@map("asistencias")
+}
+
+enum EventStatus {
+  Confirmado
+  EnPlanificacion
+  Completado
+}
+
+model Event {
+  id                      String      @id @default(uuid()) @db.Uuid
+  bandaId                 String      @map("banda_id") @db.Uuid
+  nombre                  String      @db.VarChar(160)
+  fecha                   DateTime    @db.Date
+  hora                    String      @db.VarChar(10)
+  ubicacion               String      @db.VarChar(160)
+  institucionOrganizadora String      @map("institucion_organizadora") @db.VarChar(160)
+  programaMusical         Json        @default("[]") @map("programa_musical")
+  ordenPresentacion       String      @default("") @map("orden_presentacion") @db.VarChar(80)
+  integrantesParticipantes Int        @default(50) @map("integrantes_participantes")
+  uniformesNecesarios     String      @map("uniformes_necesarios") @db.VarChar(180)
+  instrumentosNecesarios  String      @map("instrumentos_necesarios")
+  estado                  EventStatus @default(Confirmado)
+  observaciones           String      @default("")
+  creadoEn                DateTime    @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn           DateTime    @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  banda       Band         @relation(fields: [bandaId], references: [id], onDelete: Cascade)
+  repertorios Repertoire[]
+
+  @@index([bandaId, fecha])
+  @@map("eventos")
+}
+
+// -----------------------------------------------------------------------------
+// 11, 12 y 15. BIBLIOTECA MUSICAL, ARCHIVOS MULTIMEDIA, REPERTORIO Y PARTITURAS
+// -----------------------------------------------------------------------------
+model MediaFile {
+  id            String   @id @default(uuid()) @db.Uuid
+  nombreOriginal String  @map("nombre_original") @db.VarChar(200)
+  nombreArchivo String   @map("nombre_archivo") @db.VarChar(200)
+  mimeType      String   @map("mime_type") @db.VarChar(100)
+  tamanoBytes   Int      @map("tamano_bytes")
+  categoria     String   @default("otro") @db.VarChar(40)
+  rutaRelativa  String   @map("ruta_relativa")
+  subidoPorId   String?  @map("subido_por_id") @db.Uuid
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  subidoPor         User?              @relation(fields: [subidoPorId], references: [id], onDelete: SetNull)
+  archivosMusicales MusicLibraryItem[]
+
+  @@index([categoria])
+  @@map("archivos_media")
+}
+
+model MusicLibraryItem {
+  id                 String   @id @default(uuid()) @db.Uuid
+  bandaId            String   @map("banda_id") @db.Uuid
+  mediaFileId        String?  @map("media_file_id") @db.Uuid
+  nombre             String   @db.VarChar(160)
+  categoria          String   @db.VarChar(50)
+  descripcion        String   @default("")
+  duracion           String   @default("02:30") @db.VarChar(20)
+  tonalidad          String   @default("") @db.VarChar(50)
+  bpm                Int      @default(120)
+  compas             String   @default("4/4") @db.VarChar(15)
+  fechaSubida        DateTime @default(now()) @map("fecha_subida") @db.Date
+  instrumentoDestino String?  @map("instrumento_destino") @db.VarChar(80)
+  arreglista         String?  @db.VarChar(120)
+  synthPreset        String?  @map("synth_preset") @db.VarChar(40)
+  audioDataUrl       String?  @map("audio_data_url")
+  pdfDataUrl         String?  @map("pdf_data_url")
+  notasPartitura     Json?    @map("notas_partitura")
+  creadoEn           DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn      DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  banda            Band         @relation(fields: [bandaId], references: [id], onDelete: Cascade)
+  mediaFile        MediaFile?   @relation(fields: [mediaFileId], references: [id], onDelete: SetNull)
+  repertoriosAudio Repertoire[] @relation("RepertoireAudio")
+  repertoriosScore Repertoire[] @relation("RepertoireScore")
+
+  @@index([bandaId, categoria])
+  @@map("archivos_musicales")
+}
+
+model InstrumentCatalog {
+  id                     String  @id @db.VarChar(60)
+  codigo                 String  @unique @db.VarChar(30)
+  nombre                 String  @db.VarChar(140)
+  familia                String  @db.VarChar(50)
+  claveDefecto           String  @map("clave_defecto") @db.VarChar(20)
+  semitonosTransposicion Int     @default(0) @map("semitonos_transposicion")
+  tonalidadLabel         String  @map("tonalidad_label") @db.VarChar(80)
+  registroMinMidi        Int     @default(36) @map("registro_min_midi")
+  registroMaxMidi        Int     @default(84) @map("registro_max_midi")
+  registroTexto          String  @default("") @map("registro_texto") @db.VarChar(60)
+  timbreSynth            String  @default("brass_high") @map("timbre_synth") @db.VarChar(40)
+  midiProgram            Int     @default(56) @map("midi_program")
+  esPercusion            Boolean @default(false) @map("es_percusion")
+
+  pentagramas CompositionStaff[]
+
+  @@map("instrumentos_catalogo")
+}
+
+model Composition {
+  id                 String   @id @default(uuid()) @db.Uuid
+  bandaId            String   @map("banda_id") @db.Uuid
+  titulo             String   @db.VarChar(180)
+  subtitulo          String   @default("") @db.VarChar(180)
+  compositor         String   @db.VarChar(140)
+  arreglista         String   @default("") @db.VarChar(140)
+  descripcion        String   @default("")
+  observaciones      String   @default("")
+  genero             String   @default("Fanfarria de Apertura") @db.VarChar(80)
+  dificultad         String   @default("Grado 3 (Intermedio)") @db.VarChar(60)
+  carpeta            String   @default("Repertorio General") @db.VarChar(120)
+  tonalidadConcierto Int      @default(-2) @map("tonalidad_concierto")
+  indicacionCompas   String   @default("4/4") @map("indicacion_compas") @db.VarChar(15)
+  bpm                Int      @default(120)
+  anacrusaPulsos     Float    @default(0) @map("anacrusa_pulsos")
+  autorNombre        String   @default("") @map("autor_nombre") @db.VarChar(120)
+  autorId            String?  @map("autor_id") @db.Uuid
+  fechaCreacion      DateTime @default(now()) @map("fecha_creacion") @db.Date
+  actualizadoEn      DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  banda        Band                 @relation(fields: [bandaId], references: [id], onDelete: Cascade)
+  autor        User?                @relation(fields: [autorId], references: [id], onDelete: SetNull)
+  pentagramas  CompositionStaff[]
+  compases     CompositionMeasure[]
+  archivosIO   ScoreFileLog[]
+  coreografias Choreography[]
+
+  @@index([bandaId])
+  @@map("composiciones")
+}
+
+model CompositionStaff {
+  id                     String  @id @default(uuid()) @db.Uuid
+  composicionId          String  @map("composicion_id") @db.Uuid
+  instrumentoCatalogoId  String? @map("instrumento_catalogo_id") @db.VarChar(60)
+  nombreMostrar          String  @map("nombre_mostrar") @db.VarChar(120)
+  abreviatura            String  @db.VarChar(20)
+  orden                  Int     @default(1)
+  clave                  String  @default("sol") @db.VarChar(20)
+  semitonosTransposicion Int     @default(0) @map("semitonos_transposicion")
+  esPercusion            Boolean @default(false) @map("es_percusion")
+  timbre                 String  @default("brass_high") @db.VarChar(40)
+  midiProgram            Int     @default(56) @map("midi_program")
+  volumen                Int     @default(90)
+  mute                   Boolean @default(false)
+  solo                   Boolean @default(false)
+
+  composicion         Composition        @relation(fields: [composicionId], references: [id], onDelete: Cascade)
+  instrumentoCatalogo InstrumentCatalog? @relation(fields: [instrumentoCatalogoId], references: [id], onDelete: SetNull)
+  notas               ScoreNoteEvent[]
+
+  @@index([composicionId, orden])
+  @@map("pentagramas_composicion")
+}
+
+model CompositionMeasure {
+  id                 String  @id @default(uuid()) @db.Uuid
+  composicionId      String  @map("composicion_id") @db.Uuid
+  numeroCompas       Int     @map("numero_compas")
+  indicacionCompas   String? @map("indicacion_compas") @db.VarChar(15)
+  armaduraConcierto  Int?    @map("armadura_concierto")
+  barraInicio        String  @default("simple") @map("barra_inicio") @db.VarChar(30)
+  barraFin           String  @default("simple") @map("barra_fin") @db.VarChar(30)
+  navegacion         String  @default("ninguno") @db.VarChar(30)
+  tempoCambio        Int?    @map("tempo_cambio")
+  textoExpresion     String? @map("texto_expresion") @db.VarChar(120)
+
+  composicion Composition @relation(fields: [composicionId], references: [id], onDelete: Cascade)
+
+  @@unique([composicionId, numeroCompas])
+  @@map("compases_composicion")
+}
+
+model ScoreNoteEvent {
+  id                   String  @id @default(uuid()) @db.Uuid
+  pentagramaId         String  @map("pentagrama_id") @db.Uuid
+  numeroCompas         Int     @map("numero_compas")
+  pulsoInicio          Float   @default(0) @map("pulso_inicio")
+  duracion             String  @db.VarChar(20)
+  esSilencio           Boolean @default(false) @map("es_silencio")
+  midiConcierto        Int     @default(60) @map("midi_concierto")
+  alteracionExplicita  String  @default("ninguna") @map("alteracion_explicita") @db.VarChar(20)
+  puntillo             Boolean @default(false)
+  ligadura             Boolean @default(false)
+  tresillo             Boolean @default(false)
+  dinamica             String? @db.VarChar(10)
+  articulacion         String  @default("ninguna") @db.VarChar(25)
+  expresion            String? @db.VarChar(80)
+
+  pentagrama CompositionStaff @relation(fields: [pentagramaId], references: [id], onDelete: Cascade)
+
+  @@index([pentagramaId, numeroCompas])
+  @@map("notas_eventos")
+}
+
+model ScoreFileLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  composicionId String   @map("composicion_id") @db.Uuid
+  operacion     String   @db.VarChar(20)
+  formato       String   @db.VarChar(20)
+  nombreArchivo String   @map("nombre_archivo") @db.VarChar(180)
+  usuarioId     String?  @map("usuario_id") @db.Uuid
+  creadoEn      DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  composicion Composition @relation(fields: [composicionId], references: [id], onDelete: Cascade)
+  usuario     User?       @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([composicionId])
+  @@map("archivos_partitura_io")
+}
+
+// -----------------------------------------------------------------------------
+// 13 y 14. COREOGRAFÍAS, ESCENAS, FORMACIONES, POSICIONES Y TRAYECTORIAS
+// -----------------------------------------------------------------------------
+model Choreography {
+  id                 String   @id @default(uuid()) @db.Uuid
+  bandaId            String   @map("banda_id") @db.Uuid
+  nombre             String   @db.VarChar(160)
+  descripcion        String   @default("")
+  tipoCampo          String   @default("futbol") @map("tipo_campo") @db.VarChar(40)
+  anchoPersonalizado Float    @default(100) @map("ancho_personalizado")
+  altoPersonalizado  Float    @default(53.33) @map("alto_personalizado")
+  bpm                Int      @default(120)
+  compas             String   @default("4/4") @db.VarChar(15)
+  repertorioId       String?  @map("repertorio_id") @db.Uuid
+  composicionId      String?  @map("composicion_id") @db.Uuid
+  musicaTitulo       String?  @map("musica_titulo") @db.VarChar(180)
+  autorNombre        String   @default("") @map("autor_nombre") @db.VarChar(120)
+  autorId            String?  @map("autor_id") @db.Uuid
+  actualizadoEn      DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  banda        Band                 @relation(fields: [bandaId], references: [id], onDelete: Cascade)
+  autor        User?                @relation(fields: [autorId], references: [id], onDelete: SetNull)
+  composicion  Composition?         @relation(fields: [composicionId], references: [id], onDelete: SetNull)
+  escenas      ChoreographyScene[]
+  repertorios  Repertoire[]
+
+  @@index([bandaId])
+  @@index([composicionId])
+  @@map("coreografias")
+}
+
+model ChoreographyScene {
+  id            String @id @default(uuid()) @db.Uuid
+  coreografiaId String @map("coreografia_id") @db.Uuid
+  orden         Int
+  nombre        String @db.VarChar(120)
+  conteos       Int    @default(16)
+  compasInicio  Int    @default(1) @map("compas_inicio")
+  compasFin     Int    @default(4) @map("compas_fin")
+  formacion     String @default("personalizada") @db.VarChar(60)
+  notas         String @default("")
+
+  coreografia Choreography        @relation(fields: [coreografiaId], references: [id], onDelete: Cascade)
+  posiciones  PerformerPosition[]
+
+  @@unique([coreografiaId, orden])
+  @@index([coreografiaId, orden])
+  @@map("escenas")
+}
+
+model PerformerPosition {
+  id              String  @id @default(uuid()) @db.Uuid
+  escenaId        String  @map("escena_id") @db.Uuid
+  integranteId    String  @map("integrante_id") @db.VarChar(60)
+  estudianteId    String? @map("estudiante_id") @db.Uuid
+  numero          String  @db.VarChar(20)
+  nombre          String  @db.VarChar(120)
+  instrumento     String  @db.VarChar(80)
+  seccion         String  @db.VarChar(60)
+  color           String  @db.VarChar(20)
+  x               Float
+  y               Float
+  orientacion     Float   @default(180)
+  trayectoriaTipo String  @default("recta") @map("trayectoria_tipo") @db.VarChar(30)
+  curvatura       Float   @default(0)
+
+  escena     ChoreographyScene @relation(fields: [escenaId], references: [id], onDelete: Cascade)
+  estudiante Student?          @relation(fields: [estudianteId], references: [id], onDelete: SetNull)
+
+  @@index([escenaId])
+  @@index([estudianteId])
+  @@map("posiciones")
+}
+
+model Repertoire {
+  id               String   @id @default(uuid()) @db.Uuid
+  bandaId          String   @map("banda_id") @db.Uuid
+  titulo           String   @db.VarChar(160)
+  compositor       String   @db.VarChar(140)
+  tonalidad        String   @db.VarChar(50)
+  bpm              Int      @default(120)
+  compas           String   @default("4/4") @db.VarChar(15)
+  duracion         String   @db.VarChar(20)
+  partituraId      String?  @map("partitura_id") @db.Uuid
+  audioId          String?  @map("audio_id") @db.Uuid
+  coreografiaId    String?  @map("coreografia_id") @db.Uuid
+  eventoAsignadoId String?  @map("evento_asignado_id") @db.Uuid
+  solosYSecciones  Json     @default("[]") @map("solos_y_secciones")
+  observaciones    String   @default("")
+  creadoEn         DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+  actualizadoEn    DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  banda       Band              @relation(fields: [bandaId], references: [id], onDelete: Cascade)
+  partitura   MusicLibraryItem? @relation("RepertoireScore", fields: [partituraId], references: [id], onDelete: SetNull)
+  audio       MusicLibraryItem? @relation("RepertoireAudio", fields: [audioId], references: [id], onDelete: SetNull)
+  coreografia Choreography?     @relation(fields: [coreografiaId], references: [id], onDelete: SetNull)
+  evento      Event?            @relation(fields: [eventoAsignadoId], references: [id], onDelete: SetNull)
+
+  @@index([bandaId])
+  @@map("repertorios")
+}
+
+// -----------------------------------------------------------------------------
+// 16. REPORTES, BITÁCORA DE ACTIVIDAD, CONFIGURACIÓN Y RESPALDOS
+// -----------------------------------------------------------------------------
+model ActivityLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  usuarioId String?  @map("usuario_id") @db.Uuid
+  usuario   String   @db.VarChar(120)
+  modulo    String   @db.VarChar(80)
+  accion    String
+  tipo      String   @default("info") @db.VarChar(20)
+  creadoEn  DateTime @default(now()) @map("creado_en") @db.Timestamptz(6)
+
+  userRef User? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([creadoEn(sort: Desc)])
+  @@index([modulo])
+  @@map("bitacora_actividades")
+}
+
+model SystemConfig {
+  id                        Int      @id @default(1)
+  unidadMedidaCampo         String   @default("yardas") @map("unidad_medida_campo") @db.VarChar(20)
+  tamanoPasoEstandar        String   @default("8-a-5") @map("tamano_paso_estandar") @db.VarChar(20)
+  bpmPredeterminado         Int      @default(120) @map("bpm_predeterminado")
+  respaldoAutomatico        Boolean  @default(true) @map("respaldo_automatico")
+  frecuenciaRespaldo        String   @default("Diario") @map("frecuencia_respaldo") @db.VarChar(30)
+  incluirMultimediaEnBackup Boolean  @default(true) @map("incluir_multimedia_en_backup")
+  mostrarCoordenadasEnVivo  Boolean  @default(true) @map("mostrar_coordenadas_en_vivo")
+  sonidoMetronomoSimulador  Boolean  @default(true) @map("sonido_metronomo_simulador")
+  institucionPrincipal      String   @default("Colegio Nacional San Andrés") @map("institucion_principal") @db.VarChar(180)
+  cicloEscolar              String   @default("Gestión 2026") @map("ciclo_escolar") @db.VarChar(60)
+  actualizadoEn             DateTime @updatedAt @map("actualizado_en") @db.Timestamptz(6)
+
+  @@map("configuracion_sistema")
+}
+
+model SystemBackup {
+  id                String   @id @default(uuid()) @db.Uuid
+  nombre            String   @db.VarChar(160)
+  tipo              String   @default("Manual") @db.VarChar(30)
+  fecha             DateTime @default(now()) @db.Timestamptz(6)
+  autor             String   @db.VarChar(120)
+  tamanoKb          Float    @map("tamano_kb")
+  incluyeMultimedia Boolean  @default(true) @map("incluye_multimedia")
+  resumen           Json     @default("{}")
+  snapshotJson      Json     @map("snapshot_json")
+
+  @@index([fecha(sort: Desc)])
+  @@map("respaldos")
+}
