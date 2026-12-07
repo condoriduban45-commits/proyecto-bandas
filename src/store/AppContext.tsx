@@ -72,7 +72,6 @@ interface AppContextType {
     password: string,
     remember?: boolean
   ) => Promise<{ ok: boolean; error?: string }>;
-  quickLoginByRole: (rol: RoleType) => Promise<void>;
   registerAccount: (payload: {
     nombre: string;
     email: string;
@@ -170,6 +169,52 @@ const safeStorage = {
   },
 };
 
+const safeSessionStorage = {
+  getItem(key: string): string | null {
+    try {
+      return window.sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem(key: string, value: string): void {
+    try {
+      window.sessionStorage.setItem(key, value);
+    } catch {
+      // Ignore in sandboxed iframe or file:// context
+    }
+  },
+  removeItem(key: string): void {
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // Ignore in sandboxed iframe
+    }
+  },
+};
+
+function getLocalSessionUserId(): string | null {
+  return safeStorage.getItem(SESSION_KEY) || safeSessionStorage.getItem(SESSION_KEY);
+}
+
+function setLocalSessionUserId(userId: string | null, persist = false): void {
+  safeStorage.removeItem(SESSION_KEY);
+  safeSessionStorage.removeItem(SESSION_KEY);
+  if (userId) {
+    if (persist) {
+      safeStorage.setItem(SESSION_KEY, userId);
+    } else {
+      safeSessionStorage.setItem(SESSION_KEY, userId);
+    }
+  }
+}
+
+function clearAllAuthStorage(): void {
+  setStoredToken(null);
+  safeStorage.removeItem(SESSION_KEY);
+  safeSessionStorage.removeItem(SESSION_KEY);
+}
+
 const AppContext = createContext<AppContextType | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -244,7 +289,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setCurrentUser(meRes.user);
             await hydrateFromNeon();
           } catch {
-            setStoredToken(null);
+            clearAllAuthStorage();
             if (mounted) {
               setCurrentUser(null);
               setServerSyncStatus('sincronizado');
@@ -260,14 +305,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       // Offline / standalone fallback (/api/db + localStorage)
       setBackendMode('local');
-      const savedUserId = safeStorage.getItem(SESSION_KEY);
-      if (savedUserId) {
-        const found = db.usuarios.find((u) => u.id === savedUserId);
-        if (found) setCurrentUser(found);
-      } else {
-        setCurrentUser(INITIAL_DATABASE.usuarios[0]);
-      }
-
+      let activeUsers = db.usuarios;
       try {
         const r = await fetch('/api/db');
         const res = await r.json();
@@ -281,6 +319,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 : INITIAL_COMPOSICIONES,
           };
           setDb(loaded);
+          activeUsers = loaded.usuarios || db.usuarios;
           safeStorage.setItem(STORAGE_KEY, JSON.stringify(loaded));
           setServerSyncStatus('sincronizado');
         } else {
@@ -293,7 +332,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } catch {
         if (mounted) setServerSyncStatus('local');
       } finally {
-        if (mounted) setAuthLoading(false);
+        if (mounted) {
+          const savedUserId = getLocalSessionUserId();
+          if (savedUserId) {
+            const found = activeUsers.find((u) => u.id === savedUserId && u.activo);
+            if (found) {
+              setCurrentUser(found);
+            } else {
+              clearAllAuthStorage();
+              setCurrentUser(null);
+            }
+          } else {
+            setCurrentUser(null);
+          }
+          setAuthLoading(false);
+        }
       }
     })();
 
@@ -364,10 +417,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     db.permisosRoles[0];
 
   // AUTH OPERATIONS
-  const login = async (email: string, password: string, remember = true) => {
+  const login = async (email: string, password: string, remember = false) => {
     if (backendMode === 'neon') {
       try {
         const res = await authApi.login(email, password);
+        setLocalSessionUserId(null);
         setStoredToken(res.token, remember);
         setCurrentUser(res.user);
         await hydrateFromNeon();
@@ -405,31 +459,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       'info'
     );
     persistLocalFallback(nextDb);
+    setStoredToken(null);
+    setLocalSessionUserId(updatedUser.id, remember);
     setCurrentUser(updatedUser);
-    if (remember) {
-      safeStorage.setItem(SESSION_KEY, updatedUser.id);
-    }
     notify(`Bienvenido(a), ${updatedUser.nombre} (${updatedUser.rol})`, 'exito');
     return { ok: true };
-  };
-
-  const quickLoginByRole = async (rol: RoleType) => {
-    if (backendMode === 'neon') {
-      const demoCreds = INITIAL_DATABASE.usuarios.find((u) => u.rol === rol);
-      if (demoCreds && demoCreds.password) {
-        const res = await login(demoCreds.email, demoCreds.password, true);
-        if (!res.ok) {
-          notify(res.error || 'No se pudo iniciar sesión demo.', 'alerta');
-        }
-        return;
-      }
-    }
-
-    const target = db.usuarios.find((u) => u.rol === rol) || db.usuarios[0];
-    if (!target) return;
-    setCurrentUser(target);
-    safeStorage.setItem(SESSION_KEY, target.id);
-    notify(`Sesión activa cambiada a rol: ${target.rol} (${target.nombre})`, 'info');
   };
 
   const registerAccount = async (payload: {
@@ -449,7 +483,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           institucion: payload.institucion,
           cargo: payload.cargo,
         });
-        setStoredToken(res.token, true);
+        setLocalSessionUserId(null);
+        setStoredToken(res.token, false);
         setCurrentUser(res.user);
         await hydrateFromNeon();
         notify(`Cuenta creada exitosamente (${res.user.rol}). ¡Bienvenido(a), ${res.user.nombre}!`, 'exito');
@@ -494,8 +529,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       'exito'
     );
     persistLocalFallback(nextDb);
+    setStoredToken(null);
+    setLocalSessionUserId(newUser.id, false);
     setCurrentUser(newUser);
-    safeStorage.setItem(SESSION_KEY, newUser.id);
     notify(`Cuenta creada exitosamente. ¡Bienvenido(a), ${newUser.nombre}!`, 'exito');
     return { ok: true };
   };
@@ -507,9 +543,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ) {
       createBackup('Respaldo Automático al Cerrar Sesión', 'Automático');
     }
-    setStoredToken(null);
-    safeStorage.removeItem(SESSION_KEY);
+    clearAllAuthStorage();
     setCurrentUser(null);
+    setActiveModule('dashboard');
+    setSelectedBandaId('todas');
     notify('Has cerrado sesión correctamente.', 'info');
   };
 
@@ -1582,7 +1619,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify,
         dismissToast,
         login,
-        quickLoginByRole,
         registerAccount,
         logout,
         requestPasswordRecovery,

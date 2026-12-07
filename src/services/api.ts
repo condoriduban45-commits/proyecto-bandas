@@ -46,7 +46,7 @@ export function getStoredToken(): string | null {
   }
 }
 
-export function setStoredToken(token: string | null, persist = true): void {
+export function setStoredToken(token: string | null, persist = false): void {
   try {
     window.localStorage.removeItem(AUTH_TOKEN_KEY);
     window.sessionStorage.removeItem(AUTH_TOKEN_KEY);

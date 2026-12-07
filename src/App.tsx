@@ -23,7 +23,7 @@ import {
   Shield,
 } from 'lucide-react';
 import { AppProvider, useApp } from './store/AppContext';
-import { ModuleKey, RoleType } from './types';
+import { ModuleKey } from './types';
 import { AuthScreen } from './components/AuthScreen';
 import { DashboardModule } from './components/DashboardModule';
 import { BandasModule } from './components/BandasModule';
@@ -53,7 +53,6 @@ const MainShell: React.FC = () => {
     toasts,
     dismissToast,
     logout,
-    quickLoginByRole,
   } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   if (authLoading) {
@@ -259,27 +258,10 @@ const MainShell: React.FC = () => {
                 {backendMode === 'neon' ? 'Neon PostgreSQL' : 'BD Local'} • {lastSavedAt}
               </span>
             </div>
-            {backendMode === 'local' ? (
-              <div className="flex items-center gap-1.5 bg-[#060D1A] border border-slate-800 rounded-xl px-2.5 py-1.5">
-                <Shield className="w-3.5 h-3.5 text-sky-400" />
-                <span className="text-slate-400 hidden sm:inline">Rol:</span>
-                <select
-                  value={currentUser.rol}
-                  onChange={(e) => quickLoginByRole(e.target.value as RoleType)}
-                  className="bg-transparent text-sky-300 font-bold focus:outline-none"
-                  title="Cambiar rol activo para verificar permisos"
-                >
-                  <option value="Administrador" className="bg-[#0A1628]">Administrador</option>
-                  <option value="Instructor" className="bg-[#0A1628]">Instructor</option>
-                  <option value="Asistente" className="bg-[#0A1628]">Asistente</option>
-                </select>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 bg-[#060D1A] border border-slate-800 rounded-xl px-3 py-1.5">
-                <Shield className="w-3.5 h-3.5 text-sky-400" />
-                <span className="text-sky-300 font-bold">{currentUser.rol}</span>
-              </div>
-            )}
+            <div className="flex items-center gap-1.5 bg-[#060D1A] border border-slate-800 rounded-xl px-3 py-1.5">
+              <Shield className="w-3.5 h-3.5 text-sky-400" />
+              <span className="text-sky-300 font-bold">{currentUser.rol}</span>
+            </div>
           </div>
         </header>
         {/* Active Module Viewport */}

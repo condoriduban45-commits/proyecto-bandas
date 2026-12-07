@@ -27,7 +27,6 @@ export const ConfiguracionModule: React.FC = () => {
     saveUserByAdmin,
     deleteUserByAdmin,
     updateRolePermissionMatrix,
-    quickLoginByRole,
   } = useApp();
   const [activeTab, setActiveTab] = useState<'perfil' | 'app' | 'usuarios' | 'roles'>('perfil');
   // Profile form
@@ -118,25 +117,6 @@ export const ConfiguracionModule: React.FC = () => {
             Personaliza tu perfil, fotografía, contraseña, parámetros técnicos del campo, usuarios registrados y matriz de permisos por rol.
           </p>
         </div>
-        {/* Role Quick Switcher only in offline local demo mode */}
-        {backendMode === 'local' && (
-          <div className="flex items-center gap-2 bg-[#060D1A] border border-slate-800 rounded-xl p-2 text-xs">
-            <span className="text-slate-400 font-semibold px-2">Simular Rol:</span>
-            {(['Administrador', 'Instructor', 'Asistente'] as RoleType[]).map((r) => (
-              <button
-                key={r}
-                onClick={() => quickLoginByRole(r)}
-                className={`px-3 py-1.5 rounded-lg font-bold transition ${
-                  currentUser?.rol === r
-                    ? 'bg-sky-500 text-slate-950'
-                    : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
       {/* Sub-Navigation Tabs */}
       <div className="flex flex-wrap gap-2">

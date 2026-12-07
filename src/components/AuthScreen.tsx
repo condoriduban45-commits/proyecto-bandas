@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Music,
   ShieldCheck,
@@ -6,7 +6,6 @@ import {
   Mail,
   UserPlus,
   KeyRound,
-  ArrowRight,
   CheckCircle2,
   Sparkles,
   Building2,
@@ -20,17 +19,23 @@ export const AuthScreen: React.FC = () => {
   const {
     backendMode,
     login,
-    quickLoginByRole,
     registerAccount,
     requestPasswordRecovery,
     resetPasswordWithCode,
   } = useApp();
   const [mode, setMode] = useState<'login' | 'register' | 'recover' | 'reset'>('login');
-  const [email, setEmail] = useState('admin@marchingband.edu');
-  const [password, setPassword] = useState('Admin2026!');
-  const [remember, setRemember] = useState(true);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    setEmail('');
+    setPassword('');
+    setRemember(false);
+    setShowPwd(false);
+  }, []);
   // Register fields
   const [nombre, setNombre] = useState('');
   const [rol, setRol] = useState<RoleType>('Asistente');
@@ -50,6 +55,11 @@ export const AuthScreen: React.FC = () => {
       const res = await login(email, password, remember);
       if (!res.ok) {
         setErrorMsg(res.error || 'Error al iniciar sesión');
+      } else {
+        setEmail('');
+        setPassword('');
+        setRemember(false);
+        setShowPwd(false);
       }
     } finally {
       setIsSubmitting(false);
@@ -115,7 +125,10 @@ export const AuthScreen: React.FC = () => {
         setErrorMsg(res.error || 'Código incorrecto.');
         return;
       }
-      setPassword(newPassword);
+      setPassword('');
+      setNewPassword('');
+      setRecoveryCode('');
+      setShowPwd(false);
       setSuccessMsg('Contraseña actualizada correctamente. Inicia sesión con tu nueva clave.');
       setMode('login');
     } finally {
@@ -208,49 +221,38 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
             </div>
           </div>
         </div>
-        {/* Quick Demo Access Cards by Role */}
+        {/* Role Access Information Cards (authentication required) */}
         <div className="mt-8">
           <p className="text-xs font-bold uppercase tracking-wider text-sky-400 mb-3">
-            Acceso Rápido de Demostración por Rol (1 Clic):
+            Control de Acceso por Roles (Requiere Autenticación):
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-xl">
             {(
               [
                 {
                   rol: 'Administrador',
-                  name: 'Mtro. Alejandro Valdivia',
-                  email: 'admin@marchingband.edu',
                   desc: 'Acceso total, usuarios y backups',
                 },
                 {
                   rol: 'Instructor',
-                  name: 'Prof. Valeria Montenegro',
-                  email: 'instructor@marchingband.edu',
                   desc: 'Coreografías, bandas y repertorio',
                 },
                 {
                   rol: 'Asistente',
-                  name: 'Lic. Gabriel Torrico',
-                  email: 'asistente@marchingband.edu',
                   desc: 'Asistencia, inventario y consulta',
                 },
               ] as const
             ).map((item) => (
-              <button
+              <div
                 key={item.rol}
-                type="button"
-                onClick={() => quickLoginByRole(item.rol)}
-                className="text-left p-3 rounded-xl bg-slate-900/90 hover:bg-sky-500/15 border border-slate-700/80 hover:border-sky-400 transition group"
+                className="text-left p-3 rounded-xl bg-slate-900/90 border border-slate-700/80"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-sky-400 group-hover:text-sky-300">
-                    {item.rol}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-300 group-hover:translate-x-0.5 transition" />
+                  <span className="text-xs font-bold text-sky-400">{item.rol}</span>
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
                 </div>
-                <div className="text-xs font-semibold text-white mt-1 truncate">{item.name}</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">{item.desc}</div>
-              </button>
+                <div className="text-[11px] text-slate-400 mt-1.5">{item.desc}</div>
+              </div>
             ))}
           </div>
         </div>
@@ -264,6 +266,8 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
               type="button"
               onClick={() => {
                 setMode('login');
+                setPassword('');
+                setShowPwd(false);
                 setErrorMsg(null);
                 setSuccessMsg(null);
               }}
@@ -279,6 +283,8 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
               type="button"
               onClick={() => {
                 setMode('register');
+                setPassword('');
+                setShowPwd(false);
                 setErrorMsg(null);
                 setSuccessMsg(null);
               }}
@@ -294,6 +300,8 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
               type="button"
               onClick={() => {
                 setMode('recover');
+                setPassword('');
+                setShowPwd(false);
                 setErrorMsg(null);
                 setSuccessMsg(null);
               }}
@@ -318,7 +326,7 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
             </div>
           )}
           {mode === 'login' && (
-            <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <form onSubmit={handleLoginSubmit} autoComplete="off" className="space-y-4">
               <div>
                 <h3 className="text-xl font-bold text-white">Acceso de Instructores</h3>
                 <p className="text-xs text-slate-400 mt-1">
@@ -334,9 +342,10 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
                   <input
                     type="email"
                     required
+                    autoComplete="off"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="instructor@marchingband.edu"
+                    placeholder="correo@institucion.edu"
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#060D1A] border border-slate-700 text-sm text-white focus:border-sky-400 focus:outline-none"
                   />
                 </div>
@@ -350,6 +359,7 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
                   <input
                     type={showPwd ? 'text' : 'password'}
                     required
+                    autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
