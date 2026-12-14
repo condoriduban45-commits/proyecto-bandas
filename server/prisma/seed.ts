@@ -55,7 +55,7 @@ async function main() {
   const userIdMap = new Map<string, string>();
   for (const u of INITIAL_DATABASE.usuarios) {
     const rolId = roleIdByCode.get(u.rol);
-    if (!rolId) continue;
+    if (!rolId || !u.password) continue;
     const passwordHash = await hashPassword(u.password);
     const saved = await prisma.user.upsert({
       where: { email: u.email.toLowerCase() },

@@ -12,20 +12,20 @@
       "avatar": "AV",
       "biografia": "Director musical, arreglista para vientos y diseñador de drill con 15 años de experiencia en campeonatos nacionales e internacionales.",
       "activo": true,
-      "ultimoAcceso": "2026-11-27 09:15",
+      "ultimoAcceso": "7/12/2026, 10:57:53",
       "creadoEn": "2024-01-10"
     },
     {
       "id": "usr-instructor",
-      "nombre": "Prof. Valeria Montenegro",
+      "nombre": "asdasda",
       "email": "instructor@marchingband.edu",
       "password": "Band2026!",
       "rol": "Instructor",
-      "cargo": "Instructora Principal de Vientos y Coreografía",
-      "institucion": "Colegio Nacional San Andrés",
-      "telefono": "+591 720-91344",
-      "avatar": "VM",
-      "biografia": "Especialista en pedagogía de vientos metales, afinación de ensambles y diseño visual de campo.",
+      "cargo": "peruva ",
+      "institucion": "san masnco",
+      "telefono": "+591 700-00000",
+      "avatar": "A",
+      "biografia": "Cuenta registrada en MARCHCORE.",
       "activo": true,
       "ultimoAcceso": "2026-11-27 08:40",
       "creadoEn": "2024-02-01"
@@ -44,6 +44,36 @@
       "activo": true,
       "ultimoAcceso": "2026-11-26 18:20",
       "creadoEn": "2024-03-15"
+    },
+    {
+      "id": "usr-1796313008254",
+      "nombre": "prof sergio mamani",
+      "email": "sergio@edu.bo.com",
+      "password": "sergio12",
+      "rol": "Instructor",
+      "cargo": "instructor de piccolo",
+      "institucion": "san marcos fe y alegria ",
+      "telefono": "+591 700-00000",
+      "avatar": "PS",
+      "biografia": "Cuenta registrada en MARCHCORE.",
+      "activo": true,
+      "ultimoAcceso": "3/12/2026, 11:50:08",
+      "creadoEn": "2026-12-03"
+    },
+    {
+      "id": "usr-1796402037980",
+      "nombre": "asdasda",
+      "email": "asasda@a.com",
+      "password": "121212121",
+      "rol": "Asistente",
+      "cargo": "peruva ",
+      "institucion": "san masnco",
+      "telefono": "+591 700-00000",
+      "avatar": "A",
+      "biografia": "Cuenta registrada en MARCHCORE.",
+      "activo": true,
+      "ultimoAcceso": "4/12/2026, 12:33:57",
+      "creadoEn": "2026-12-04"
     }
   ],
   "permisosRoles": [
@@ -3751,6 +3781,38 @@
     }
   ],
   "actividades": [
+    {
+      "id": "log-1796655473349",
+      "fecha": "10:57",
+      "usuario": "Usuario",
+      "modulo": "Autenticación",
+      "accion": "Inicio de sesión exitoso (Administrador)",
+      "tipo": "info"
+    },
+    {
+      "id": "log-1796402222060",
+      "fecha": "12:37",
+      "usuario": "Prof. Valeria Montenegro",
+      "modulo": "Perfil",
+      "accion": "Actualizó datos del perfil de usuario (asdasda)",
+      "tipo": "exito"
+    },
+    {
+      "id": "log-1796402037983",
+      "fecha": "12:33",
+      "usuario": "Usuario",
+      "modulo": "Cuentas",
+      "accion": "Nueva cuenta creada: asdasda (Asistente)",
+      "tipo": "exito"
+    },
+    {
+      "id": "log-1796313008255",
+      "fecha": "11:50",
+      "usuario": "Usuario",
+      "modulo": "Cuentas",
+      "accion": "Nueva cuenta creada: prof sergio mamani (Instructor)",
+      "tipo": "exito"
+    },
     {
       "id": "log-1",
       "fecha": "Hace 10 min",
