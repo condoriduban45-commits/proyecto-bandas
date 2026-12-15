@@ -24,7 +24,11 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.string().optional().default(''),
   DIRECT_URL: z.string().optional().default(''),
-  CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  CORS_ORIGIN: z
+    .string()
+    .default(
+      'http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001'
+    ),
   JWT_SECRET: z
     .string()
     .min(16, 'JWT_SECRET debe tener al menos 16 caracteres')
