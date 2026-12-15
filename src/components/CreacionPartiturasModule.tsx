@@ -1522,10 +1522,10 @@ export const CreacionPartiturasModule: React.FC = () => {
       {/* =====================================================================
           BARRA SUPERIOR: COMPOSICIÓN, GUARDAR, DESHACER/REHACER, VISTA Y EXPORTACIÓN
          ===================================================================== */}
-      <div className="bg-[#0A1628] border border-sky-500/35 rounded-2xl p-3 sm:p-4 shadow-xl min-w-0">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 min-w-0">
-          {/* Left: Title & Composition Selector */}
-          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+      <div className="bg-[#0A1628] border border-sky-500/35 rounded-2xl p-3 sm:p-4 shadow-xl min-w-0 space-y-2.5">
+        {/* Fila 1: Partitura activa + Navegación atrás/adelante + Controles de visualización */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/25 shrink-0">
               <Music className="w-5 h-5" />
             </div>
@@ -1539,11 +1539,11 @@ export const CreacionPartiturasModule: React.FC = () => {
                   Auto-guardado
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2 mt-1 min-w-0">
+              <div className="mt-1 min-w-0">
                 <select
                   value={activeCompId}
                   onChange={(e) => handleSelectComposition(e.target.value)}
-                  className="w-full sm:w-auto max-w-full min-w-0 truncate bg-[#060D1A] border border-slate-700 hover:border-sky-400 rounded-xl px-3 py-1.5 text-sm font-extrabold text-white focus:outline-none"
+                  className="w-full sm:w-auto max-w-full min-w-0 truncate h-9 bg-[#060D1A] border border-slate-700 hover:border-sky-400 rounded-xl px-3 text-sm font-extrabold text-white focus:outline-none"
                 >
                   {composicionesList.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -1551,162 +1551,127 @@ export const CreacionPartiturasModule: React.FC = () => {
                     </option>
                   ))}
                 </select>
-                <button
-                  onClick={() => setShowNewCompModal(true)}
-                  className="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 text-xs font-bold flex items-center gap-1 transition shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Nueva Partitura
-                </button>
               </div>
             </div>
           </div>
-          {/* Right: Undo/Redo, Concert vs Transposed, General vs Particella, Save & Exports */}
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs min-w-0">
-            <button
-              onClick={handleUndo}
-              disabled={undoStack.length === 0}
-              title="Deshacer último cambio (Undo)"
-              className="p-2 rounded-xl bg-[#060D1A] hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-slate-200"
-            >
-              <Undo2 className="w-4 h-4" />
-            </button>
-            <button
-              onClick={handleRedo}
-              disabled={redoStack.length === 0}
-              title="Rehacer cambio (Redo)"
-              className="p-2 rounded-xl bg-[#060D1A] hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-slate-200"
-            >
-              <Redo2 className="w-4 h-4" />
-            </button>
+
+          <div className="flex items-center gap-2 text-xs overflow-x-auto pb-0.5 shrink-0">
+            <div className="inline-flex items-center bg-[#060D1A] border border-slate-700 rounded-xl p-0.5 shrink-0">
+              <button
+                onClick={handleUndo}
+                disabled={undoStack.length === 0}
+                title="Deshacer último cambio (Undo)"
+                className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-slate-800 disabled:opacity-35 text-slate-200 transition"
+              >
+                <Undo2 className="w-4 h-4" />
+              </button>
+              <div className="w-px h-5 bg-slate-800" />
+              <button
+                onClick={handleRedo}
+                disabled={redoStack.length === 0}
+                title="Rehacer cambio (Redo)"
+                className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-slate-800 disabled:opacity-35 text-slate-200 transition"
+              >
+                <Redo2 className="w-4 h-4" />
+              </button>
+            </div>
             <button
               onClick={() => setShowToolsPanel((v) => !v)}
               title={showToolsPanel ? 'Ocultar panel de herramientas para ampliar la partitura' : 'Mostrar panel de herramientas'}
-              className="px-2.5 py-2 rounded-xl font-bold border border-slate-700 bg-[#060D1A] hover:bg-slate-800 text-slate-200 flex items-center gap-1.5 transition"
+              className="h-9 px-3 rounded-xl font-bold border border-slate-700 bg-[#060D1A] hover:bg-slate-800 text-slate-200 flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
             >
               {showToolsPanel ? <PanelLeftClose className="w-4 h-4 text-sky-400" /> : <PanelLeftOpen className="w-4 h-4 text-sky-400" />}
-              <span className="hidden sm:inline">{showToolsPanel ? 'Ocultar panel' : 'Mostrar panel'}</span>
+              <span>{showToolsPanel ? 'Ocultar panel' : 'Mostrar panel'}</span>
             </button>
             {!isFullscreen && (
               <button
                 onClick={() => setIsFullscreen(true)}
                 title="Modo pantalla completa (oculta el menú lateral)"
-                className="px-3 py-2 rounded-xl font-bold border border-slate-700 bg-[#060D1A] text-slate-200 hover:bg-slate-800 flex items-center gap-1.5 transition"
+                className="h-9 px-3 rounded-xl font-bold border border-slate-700 bg-[#060D1A] text-slate-200 hover:bg-slate-800 flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
               >
-                <Maximize2 className="w-4 h-4" />
-                <span className="hidden sm:inline">Pantalla completa</span>
+                <Maximize2 className="w-4 h-4 text-sky-400" />
+                <span>Pantalla completa</span>
               </button>
             )}
+          </div>
+        </div>
+
+        {/* Fila 2: Herramientas musicales principales (Teclado, Vista, Partitura General y Particellas) */}
+        <div className="flex items-center gap-2 text-xs overflow-x-auto pb-0.5 pt-2.5 border-t border-slate-800/80 min-w-0">
+          <button
+            onClick={() => setShowKeyboardModal(true)}
+            title="Escribir notas con el teclado de la computadora o un teclado MIDI"
+            className="h-9 px-3 rounded-xl font-bold border border-slate-700 bg-[#060D1A] hover:bg-slate-800 text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <Keyboard className="w-4 h-4 text-sky-400" />
+            <span>Teclado</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">
+              Oct {octavaTeclado}
+            </span>
+          </button>
+          <button
+            onClick={() => setIsTransposedView(!isTransposedView)}
+            className={`h-9 px-3 rounded-xl font-bold border flex items-center gap-1.5 transition whitespace-nowrap shrink-0 ${
+              isTransposedView
+                ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                : 'bg-sky-500/20 border-sky-400 text-sky-300'
+            }`}
+            title="Alternar entre Tono de Concierto (Do) y Partitura Transpuesta para cada instrumento (Si♭, Mi♭, Fa)"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{isTransposedView ? 'Vista: Transpuesta (Si♭/Mi♭)' : 'Vista: Tono Concierto (Do)'}</span>
+          </button>
+          <div className="inline-flex items-center h-9 bg-[#060D1A] border border-slate-700 rounded-xl p-0.5 shrink-0">
             <button
-              onClick={() => setShowKeyboardModal(true)}
-              title="Escribir notas con el teclado de la computadora o un teclado MIDI"
-              className="px-3 py-2 rounded-xl font-bold border border-slate-700 bg-[#060D1A] hover:bg-slate-800 text-slate-200 flex items-center gap-1.5"
-            >
-              <Keyboard className="w-4 h-4 text-sky-400" />
-              Teclado
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">
-                Oct {octavaTeclado}
-              </span>
-            </button>
-            {/* Toggle Concert Pitch vs Transposed Pitch (Section 3) */}
-            <button
-              onClick={() => setIsTransposedView(!isTransposedView)}
-              className={`px-3 py-2 rounded-xl font-bold border flex items-center gap-1.5 transition ${
-                isTransposedView
-                  ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                  : 'bg-sky-500/20 border-sky-400 text-sky-300'
+              onClick={() => setScoreViewMode('general')}
+              className={`h-8 px-3 rounded-lg font-bold transition whitespace-nowrap ${
+                scoreViewMode === 'general'
+                  ? 'bg-sky-500 text-slate-950'
+                  : 'text-slate-400 hover:text-white'
               }`}
-              title="Alternar entre Tono de Concierto (Do) y Partitura Transpuesta para cada instrumento (Si♭, Mi♭, Fa)"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              {isTransposedView ? 'Vista: Transpuesta (Si♭/Mi♭)' : 'Vista: Tono Concierto (Do)'}
-            </button>
-            {/* Toggle General Score vs Individual Particella (Section 4) */}
-            <div className="flex items-center bg-[#060D1A] border border-slate-700 rounded-xl p-0.5">
-              <button
-                onClick={() => setScoreViewMode('general')}
-                className={`px-2.5 py-1.5 rounded-lg font-bold transition ${
-                  scoreViewMode === 'general'
-                    ? 'bg-sky-500 text-slate-950'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Partitura General
-              </button>
-              <button
-                onClick={() => {
-                  setScoreViewMode('particella');
-                  if (!selectedParticellaStaffId && workingComp.pentagramas[0]) {
-                    setSelectedParticellaStaffId(workingComp.pentagramas[0].id);
-                  }
-                }}
-                className={`px-2.5 py-1.5 rounded-lg font-bold transition ${
-                  scoreViewMode === 'particella'
-                    ? 'bg-sky-500 text-slate-950'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Particellas
-              </button>
-            </div>
-            {scoreViewMode === 'particella' && (
-              <select
-                value={selectedParticellaStaffId}
-                onChange={(e) => setSelectedParticellaStaffId(e.target.value)}
-                className="w-full sm:w-auto max-w-full min-w-0 truncate bg-[#060D1A] border border-sky-400 rounded-xl px-2.5 py-1.5 text-sky-300 font-bold"
-              >
-                {workingComp.pentagramas.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    🎺 {st.nombreMostrar}
-                  </option>
-                ))}
-              </select>
-            )}
-            <button
-              onClick={() => saveComposicion(workingComp, false)}
-              className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold flex items-center gap-1.5 shadow-lg shadow-sky-500/20"
-            >
-              <Save className="w-4 h-4" />
-              Guardar
-            </button>
-            {/* Export Buttons */}
-            <button
-              onClick={handlePrintOrExportPDF}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold border border-slate-700 flex items-center gap-1"
-              title="Exportar e Imprimir PDF"
-            >
-              <Printer className="w-3.5 h-3.5 text-rose-400" />
-              PDF
+              Partitura General
             </button>
             <button
-              onClick={handleExportMIDI}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold border border-slate-700 flex items-center gap-1"
-              title="Exportar archivo MIDI estándar (.mid)"
+              onClick={() => {
+                setScoreViewMode('particella');
+                if (!selectedParticellaStaffId && workingComp.pentagramas[0]) {
+                  setSelectedParticellaStaffId(workingComp.pentagramas[0].id);
+                }
+              }}
+              className={`h-8 px-3 rounded-lg font-bold transition whitespace-nowrap ${
+                scoreViewMode === 'particella'
+                  ? 'bg-sky-500 text-slate-950'
+                  : 'text-slate-400 hover:text-white'
+              }`}
             >
-              <Download className="w-3.5 h-3.5 text-amber-400" />
-              MIDI
+              Particellas
             </button>
-            <button
-              onClick={handleExportMusicXML}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold border border-slate-700 flex items-center gap-1"
-              title="Exportar en formato editable MusicXML 4.0 (.musicxml)"
+          </div>
+          {scoreViewMode === 'particella' && (
+            <select
+              value={selectedParticellaStaffId}
+              onChange={(e) => setSelectedParticellaStaffId(e.target.value)}
+              className="h-9 min-w-[160px] max-w-full truncate bg-[#060D1A] border border-sky-400 rounded-xl px-3 text-sky-300 font-bold shrink-0"
             >
-              <FileText className="w-3.5 h-3.5 text-sky-400" />
-              MusicXML
-            </button>
-            <button
-              onClick={handleExportPNG}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold border border-slate-700 flex items-center gap-1"
-              title="Exportar imagen PNG de la partitura"
-            >
-              PNG
-            </button>
+              {workingComp.pentagramas.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.nombreMostrar}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        {/* Fila 3: Archivo y exportación (Importar, Nueva Partitura, Guardar, PDF, MIDI, MusicXML, PNG) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs pt-2.5 border-t border-slate-800/80 min-w-0">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 min-w-0">
             <label
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold border border-slate-700 flex items-center gap-1 cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold border border-slate-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition"
               title="Importar partitura MusicXML (.musicxml/.xml) o archivo nativo (.marchcore.json)"
             >
               <Upload className="w-3.5 h-3.5" />
-              Importar
+              <span>Importar</span>
               <input
                 type="file"
                 accept=".xml,.musicxml,.json"
@@ -1714,6 +1679,54 @@ export const CreacionPartiturasModule: React.FC = () => {
                 className="hidden"
               />
             </label>
+            <button
+              onClick={() => setShowNewCompModal(true)}
+              className="h-9 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 font-bold flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Nueva Partitura</span>
+            </button>
+            <button
+              onClick={() => saveComposicion(workingComp, false)}
+              className="h-9 px-3.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold flex items-center gap-1.5 shadow-lg shadow-sky-500/20 whitespace-nowrap shrink-0 transition"
+            >
+              <Save className="w-4 h-4" />
+              <span>Guardar</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 min-w-0">
+            <button
+              onClick={handlePrintOrExportPDF}
+              className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold border border-slate-700 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
+              title="Exportar e Imprimir PDF"
+            >
+              <Printer className="w-3.5 h-3.5 text-rose-400" />
+              <span>PDF</span>
+            </button>
+            <button
+              onClick={handleExportMIDI}
+              className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold border border-slate-700 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
+              title="Exportar archivo MIDI estándar (.mid)"
+            >
+              <Download className="w-3.5 h-3.5 text-amber-400" />
+              <span>MIDI</span>
+            </button>
+            <button
+              onClick={handleExportMusicXML}
+              className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold border border-slate-700 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
+              title="Exportar en formato editable MusicXML 4.0 (.musicxml)"
+            >
+              <FileText className="w-3.5 h-3.5 text-sky-400" />
+              <span>MusicXML</span>
+            </button>
+            <button
+              onClick={handleExportPNG}
+              className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold border border-slate-700 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
+              title="Exportar imagen PNG de la partitura"
+            >
+              <span>PNG</span>
+            </button>
           </div>
         </div>
         {importErrorMsg && (
