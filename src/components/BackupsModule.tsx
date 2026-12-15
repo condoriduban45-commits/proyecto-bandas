@@ -93,36 +93,29 @@ export const BackupsModule: React.FC = () => {
     { name: 'respaldos', count: db.respaldos.length, fk: 'Snapshots íntegros con multimedia', desc: 'Copias de seguridad' },
   ];
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#0A1628] border border-slate-800 rounded-2xl p-6">
+    <div className="space-y-4">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0A1628] border border-slate-800 rounded-2xl px-5 py-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-sky-400">
-            Módulos 13 y 15 • Respaldo Integral y Arquitectura de Datos
-          </span>
-          <h2 className="text-2xl font-extrabold text-white mt-1 flex items-center gap-2.5">
-            <DatabaseBackup className="w-6 h-6 text-sky-400" />
-            Centro de Backups, Seguridad y Base de Datos Relacional
+          <h2 className="text-xl font-extrabold text-white flex items-center gap-2.5">
+            <DatabaseBackup className="w-5 h-5 text-sky-400" />
+            Base de Datos y Backups ({db.respaldos.length})
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Crea respaldos manuales o automáticos, exporta e importa toda la información (incluyendo multimedia) e inspecciona las 17 tablas
-relacionales.
-          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setShowSchemaModal(true)}
-            className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-xs font-bold flex items-center gap-1.5"
+            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-xs font-bold flex items-center gap-1.5"
           >
             <Code2 className="w-4 h-4" />
-            Ver Esquema SQL PostgreSQL / Supabase
+            Esquema SQL
           </button>
           <button
             onClick={() => handleDownloadBackupFile()}
-            className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg shadow-sky-500/20"
+            className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5"
           >
             <Download className="w-4 h-4" />
-            Exportar Base Completa (.JSON)
+            Exportar .JSON
           </button>
         </div>
       </div>

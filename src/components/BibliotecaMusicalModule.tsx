@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Music2,
   Plus,
@@ -14,6 +14,9 @@ import {
   Volume2,
   Eye,
   Printer,
+  Clock,
+  ChevronDown,
+  ChevronUp,
   X,
 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
@@ -21,6 +24,7 @@ import { mediaApi } from '../services/api';
 import { ArchivoMusical, CategoriaArchivoMusical } from '../types';
 import { audioEngine } from '../utils/audioEngine';
 import { exportPrintablePDFReport } from '../utils/exportHelpers';
+import { PaginationControls } from './PaginationControls';
 const CATEGORIAS: CategoriaArchivoMusical[] = [
   'MP3',
   'Audio de Referencia',
@@ -42,6 +46,9 @@ export const BibliotecaMusicalModule: React.FC = () => {
   } = useApp();
   const [search, setSearch] = useState('');
   const [filterCat, setFilterCat] = useState<string>('todas');
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 10;
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [beatStep, setBeatStep] = useState(0);
   const [activeScore, setActiveScore] = useState<ArchivoMusical | null>(null);
@@ -78,6 +85,19 @@ export const BibliotecaMusicalModule: React.FC = () => {
       return true;
     });
   }, [db.archivosMusicales, selectedBandaId, filterCat, search]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedBandaId, filterCat, search]);
+
+  const paginatedArchivos = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredArchivos.slice(start, start + PAGE_SIZE);
+  }, [filteredArchivos, currentPage]);
+
+  const toggleDetails = (id: string) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
   const handleTogglePlay = (arc: ArchivoMusical) => {
     if (playingId === arc.id) {
       audioEngine.stop();
@@ -184,25 +204,19 @@ export const BibliotecaMusicalModule: React.FC = () => {
     });
   };
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#0A1628] border border-slate-800 rounded-2xl p-6">
+    <div className="space-y-4">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0A1628] border border-slate-800 rounded-2xl px-5 py-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-sky-400">
-            Módulo 7 • Archivo Sonoro y Partituras
-          </span>
-          <h2 className="text-2xl font-extrabold text-white mt-1 flex items-center gap-2.5">
-            <Music2 className="w-6 h-6 text-sky-400" />
-            Biblioteca Musical y Visor de Partituras
+          <h2 className="text-xl font-extrabold text-white flex items-center gap-2.5">
+            <Music2 className="w-5 h-5 text-sky-400" />
+            Biblioteca Musical ({filteredArchivos.length})
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Almacena MP3, pistas de ensayo, archivos MIDI, partituras PDF y arreglos con reproductor sintetizado y visor interactivo.
-          </p>
         </div>
         {currentPermissions.subirBiblioteca && (
           <button
             onClick={() => setShowUploadModal(true)}
-            className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-sky-500/20 self-start lg:self-auto"
+            className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
             Subir Archivo / Partitura
@@ -236,7 +250,7 @@ export const BibliotecaMusicalModule: React.FC = () => {
         ))}
       </div>
       {/* Search */}
-      <div className="bg-[#0A1628] border border-slate-800 rounded-2xl p-4">
+      <div className="bg-[#0A1628] border border-slate-800 rounded-2xl p-3.5">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
           <input
@@ -290,14 +304,15 @@ export const BibliotecaMusicalModule: React.FC = () => {
         </div>
       )}
       {/* Library Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-        {filteredArchivos.map((arc) => {
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {paginatedArchivos.map((arc) => {
           const isPlayingThis = playingId === arc.id;
+          const isExpanded = Boolean(expandedIds[arc.id]);
           const banda = db.bandas.find((b) => b.id === arc.bandaId);
           return (
             <div
               key={arc.id}
-              className={`rounded-2xl bg-[#0A1628] border p-5 flex flex-col justify-between transition ${
+              className={`rounded-2xl bg-[#0A1628] border p-4 flex flex-col justify-between transition ${
                 isPlayingThis
                   ? 'border-sky-400 shadow-lg shadow-sky-500/15'
                   : 'border-slate-800 hover:border-slate-700'
@@ -308,40 +323,57 @@ export const BibliotecaMusicalModule: React.FC = () => {
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">
                     {arc.categoria}
                   </span>
-                  <span className="text-[11px] font-mono text-slate-400">
-                    ⏱ {arc.duracion || 'N/A'} • {arc.bpm} BPM
+                  <span className="text-[11px] font-mono text-slate-400 inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-sky-400" />
+                    {arc.duracion || 'N/A'} • {arc.bpm} BPM
                   </span>
                 </div>
-                <h3 className="text-base font-extrabold text-white mt-3 leading-snug">
+                <h3 className="text-sm font-extrabold text-white mt-2.5 leading-snug">
                   {arc.nombre}
                 </h3>
-                <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
-                  {arc.descripcion}
-                </p>
-                <div className="mt-4 p-3 rounded-xl bg-[#060D1A] border border-slate-800/80 text-xs text-slate-300 space-y-1">
-                  <div className="flex justify-between">
+                <div className="mt-3 p-3 rounded-xl bg-[#060D1A] border border-slate-800/80 text-xs text-slate-300 space-y-1">
+                  <div className="flex justify-between gap-2">
                     <span className="text-slate-400">Tonalidad:</span>
-                    <span className="font-semibold text-sky-300">{arc.tonalidad}</span>
+                    <span className="font-semibold text-sky-300 text-right">{arc.tonalidad}</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-slate-400">Compás / Tempo:</span>
                     <span className="font-mono">{arc.compas} • {arc.bpm} BPM</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Banda relacionada:</span>
-                    <span className="truncate max-w-[170px]">{banda?.nombre}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Fecha de subida:</span>
-                    <span className="font-mono">{arc.fechaSubida}</span>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400">Banda:</span>
+                    <span className="truncate max-w-[180px] text-right">{banda?.nombre}</span>
                   </div>
                 </div>
+
+                {isExpanded && (
+                  <div className="mt-2.5 p-3 rounded-xl bg-[#071120] border border-sky-500/30 text-xs space-y-1.5">
+                    <p className="text-slate-300 leading-relaxed">
+                      {arc.descripcion || 'Sin descripción adicional.'}
+                    </p>
+                    <div className="flex justify-between text-[11px] text-slate-400 pt-1.5 border-t border-slate-800">
+                      <span>Fecha de subida:</span>
+                      <span className="font-mono text-slate-200">{arc.fechaSubida}</span>
+                    </div>
+                    {arc.arreglista && (
+                      <div className="flex justify-between text-[11px] text-slate-400">
+                        <span>Arreglista:</span>
+                        <span className="text-slate-200 truncate max-w-[170px]">{arc.arreglista}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+
+              <div className="mt-3 pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     onClick={() => handleTogglePlay(arc)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${                      isPlayingThis                        ? 'bg-rose-500 text-white'                        : 'bg-sky-500 hover:bg-sky-400 text-slate-950'                    }`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                      isPlayingThis
+                        ? 'bg-rose-500 text-white'
+                        : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+                    }`}
                   >
                     {isPlayingThis ? (
                       <>
@@ -357,16 +389,24 @@ export const BibliotecaMusicalModule: React.FC = () => {
                   </button>
                   <button
                     onClick={() => setActiveScore(arc)}
-                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5"
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5"
                   >
                     <Eye className="w-3.5 h-3.5 text-sky-400" />
                     Partitura
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleDetails(arc.id)}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-700 text-xs font-semibold flex items-center gap-1"
+                  >
+                    {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    {isExpanded ? 'Menos detalles' : 'Más detalles'}
                   </button>
                 </div>
                 {currentPermissions.subirBiblioteca && (
                   <button
                     onClick={() => deleteArchivoMusical(arc.id)}
-                    className="p-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-rose-400"
+                    className="p-1.5 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-rose-400"
                     title="Eliminar archivo"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -377,6 +417,17 @@ export const BibliotecaMusicalModule: React.FC = () => {
           );
         })}
       </div>
+      {filteredArchivos.length > PAGE_SIZE && (
+        <div className="rounded-2xl overflow-hidden border border-slate-800">
+          <PaginationControls
+            currentPage={currentPage}
+            totalItems={filteredArchivos.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="archivos"
+          />
+        </div>
+      )}
       {/* Interactive Sheet Music (Partitura SVG) Modal */}
       {activeScore && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">

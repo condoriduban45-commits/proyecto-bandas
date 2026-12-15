@@ -57,12 +57,15 @@ async function main() {
     const rolId = roleIdByCode.get(u.rol);
     if (!rolId || !u.password) continue;
     const passwordHash = await hashPassword(u.password);
+    const fallbackNickname = u.email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    const nickname = (u.nickname || fallbackNickname || `usr_${u.id}`).slice(0, 30);
     const saved = await prisma.user.upsert({
       where: { email: u.email.toLowerCase() },
       create: {
         id: deterministicUuid(u.id),
         rolId,
         nombre: u.nombre,
+        nickname,
         email: u.email.toLowerCase(),
         passwordHash,
         cargo: u.cargo,

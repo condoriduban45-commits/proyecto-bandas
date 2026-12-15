@@ -102,88 +102,98 @@ const MainShell: React.FC = () => {
     { key: 'ensayos', label: 'Ensayos y Asistencia', icon: CalendarClock, badge: db.ensayos.length },
     { key: 'eventos', label: 'Presentaciones y Eventos', icon: Trophy, badge: db.eventos.length },
     { key: 'reportes', label: 'Reportes (PDF / Excel)', icon: FileBarChart2 },
-    { key: 'backups', label: 'Backups y Base de Datos', icon: DatabaseBackup, badge: '17 SQL' },
-    { key: 'configuracion', label: 'Configuración y Roles', icon: Settings },
+    ...(currentUser.rol === 'Administrador'
+      ? [{ key: 'backups' as ModuleKey, label: 'Base de Datos y Backups', icon: DatabaseBackup }]
+      : []),
+    { key: 'configuracion', label: 'Configuración', icon: Settings },
   ];
   const handleSelectNav = (k: ModuleKey) => {
     setActiveModule(k);
     setMobileMenuOpen(false);
   };
   return (
-    <div className="min-h-screen bg-[#060D1A] text-slate-100 flex">
-      {/* Desktop & Mobile Sidebar */}
+    <div className="min-h-screen bg-[#060D1A] text-slate-100 flex overflow-x-clip">
+      {/* Desktop & Mobile Sidebar (sticky viewport height so user footer never drops into empty space) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-72 bg-[#0A1628] border-r border-slate-800/90 flex flex-col justify-between transition-transform duration-300 lg:static lg:translate-x-0 no-print ${          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'        }`}
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#0A1628] border-r border-slate-800/90 flex flex-col h-screen lg:sticky lg:top-0 lg:translate-x-0 shrink-0 transition-transform duration-300 no-print ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
       >
-        <div>
-          {/* Brand Logo Header */}
-          <div className="p-5 border-b border-slate-800/90 flex items-center justify-between">
-            <div
-              onClick={() => handleSelectNav('dashboard')}
-              className="flex items-center gap-3 cursor-pointer"
-            >
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-500/25">
-                <Music className="w-5 h-5 text-white" />
+        {/* Brand Logo Header */}
+        <div className="px-4 py-3.5 border-b border-slate-800/90 flex items-center justify-between shrink-0">
+          <div
+            onClick={() => handleSelectNav('dashboard')}
+            className="flex items-center gap-2.5 cursor-pointer"
+          >
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-500/25">
+              <Music className="w-4 h-4 text-white" />
+            </div>
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-sky-400">
+                SISTEMA INTEGRAL
               </div>
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-sky-400">
-                  SISTEMA INTEGRAL
-                </div>
-                <div className="text-sm font-black tracking-tight text-white">
-                  MARCHCORE
-                </div>
+              <div className="text-sm font-black tracking-tight text-white">
+                MARCHCORE
               </div>
             </div>
-            <button
-              onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden text-slate-400 hover:text-white"
-            >
-              <X className="w-5 h-5" />
-            </button>
           </div>
-          {/* Navigation Links */}
-          <nav className="p-3 space-y-1 overflow-y-auto max-h-[calc(100vh-180px)]">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeModule === item.key;
-              return (
-                <button
-                  key={item.key}
-                  onClick={() => handleSelectNav(item.key)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${                    isActive                      ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-lg shadow-sky-500/20'                      : item.priority                      ? 'bg-sky-500/10 text-sky-300 border border-sky-500/30 hover:bg-sky-500/20'                      : 'text-slate-300 hover:bg-slate-900 hover:text-white'                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon
-                      className={`w-4 h-4 ${
-                        isActive ? 'text-white' : item.priority ? 'text-sky-400' : 'text-slate-400'
-                      }`}
-                    />
-                    <span>{item.label}</span>
-                  </div>
-                  {item.badge !== undefined && (
-                    <span
-                      className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
-                        isActive
-                          ? 'bg-slate-950/40 text-white'
-                          : item.priority
-                          ? 'bg-sky-400 text-slate-950 font-black'
-                          : 'bg-[#060D1A] text-slate-400 border border-slate-800'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+          <button
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden text-slate-400 hover:text-white"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
-        {/* User Footer Card */}
-        <div className="p-4 border-t border-slate-800/90 bg-[#071120]">
+        {/* Navigation Links */}
+        <nav className="flex-1 overflow-y-auto px-2.5 py-2 space-y-0.5">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeModule === item.key;
+            return (
+              <button
+                key={item.key}
+                onClick={() => handleSelectNav(item.key)}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition ${
+                  isActive
+                    ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-lg shadow-sky-500/20'
+                    : item.priority
+                    ? 'bg-sky-500/10 text-sky-300 border border-sky-500/30 hover:bg-sky-500/20'
+                    : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      isActive ? 'text-white' : item.priority ? 'text-sky-400' : 'text-slate-400'
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </div>
+                {item.badge !== undefined && (
+                  <span
+                    className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 ${
+                      isActive
+                        ? 'bg-slate-950/40 text-white'
+                        : item.priority
+                        ? 'bg-sky-400 text-slate-950 font-black'
+                        : 'bg-[#060D1A] text-slate-400 border border-slate-800'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+        {/* User Footer Card pinned cleanly at bottom */}
+        <div className="p-3 border-t border-slate-800/90 bg-[#071120] shrink-0">
           <div className="flex items-center justify-between gap-2">
-            <div
-              onClick={() => handleSelectNav('configuracion')}
-              className="flex items-center gap-2.5 min-w-0 cursor-pointer"
+            <button
+              type="button"
+              onClick={() => handleSelectNav('perfil')}
+              title="Mi perfil y contraseña"
+              className="flex items-center gap-2.5 min-w-0 cursor-pointer text-left rounded-xl p-1 -m-1 hover:bg-slate-800/50 transition flex-1"
             >
               {currentUser.avatar.startsWith('data:image') ? (
                 <img
@@ -198,9 +208,12 @@ const MainShell: React.FC = () => {
               )}
               <div className="min-w-0">
                 <div className="text-xs font-bold text-white truncate">{currentUser.nombre}</div>
-                <div className="text-[11px] text-sky-400 font-semibold">{currentUser.rol}</div>
+                <div className="text-[11px] text-sky-400 font-semibold truncate">
+                  {currentUser.rol}
+                  {currentUser.nickname ? ` • @${currentUser.nickname}` : ''}
+                </div>
               </div>
-            </div>
+            </button>
             <button
               onClick={logout}
               title="Cerrar sesión"
@@ -214,7 +227,7 @@ const MainShell: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Sticky Header */}
-        <header className="sticky top-0 z-30 bg-[#0A1628]/90 backdrop-blur-md border-b border-slate-800/90 px-4 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
+        <header className="sticky top-0 z-30 bg-[#0A1628]/90 backdrop-blur-md border-b border-slate-800/90 px-3 sm:px-4 lg:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 no-print">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -265,7 +278,7 @@ const MainShell: React.FC = () => {
           </div>
         </header>
         {/* Active Module Viewport */}
-        <main className="flex-1 p-4 lg:p-7 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 p-3 sm:p-4 lg:p-5 w-full min-w-0">
           {activeModule === 'dashboard' && <DashboardModule />}
           {activeModule === 'bandas' && <BandasModule />}
           {activeModule === 'estudiantes' && <EstudiantesModule />}
@@ -277,8 +290,16 @@ const MainShell: React.FC = () => {
           {activeModule === 'eventos' && <EventosModule />}
           {activeModule === 'repertorio' && <RepertorioModule />}
           {activeModule === 'reportes' && <ReportesModule />}
-          {activeModule === 'backups' && <BackupsModule />}
-          {activeModule === 'configuracion' && <ConfiguracionModule />}
+          {activeModule === 'backups' &&
+            (currentUser.rol === 'Administrador' ? (
+              <BackupsModule />
+            ) : (
+              <div className="rounded-2xl bg-[#0A1628] border border-rose-500/30 p-6 text-sm text-rose-200">
+                Acceso restringido: la sección de Base de Datos y Backups es exclusiva del Administrador.
+              </div>
+            ))}
+          {activeModule === 'perfil' && <ConfiguracionModule view="perfil" />}
+          {activeModule === 'configuracion' && <ConfiguracionModule view="configuracion" />}
         </main>
       </div>
       {/* Toast Notifications */}

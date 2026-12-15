@@ -16,12 +16,17 @@ import {
   Clock,
   AlertTriangle,
   Play,
+  MapPin,
+  Music,
 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
 import { SECTION_COLORS } from '../utils/formationGenerators';
 import { SeccionBanda } from '../types';
+
 export const DashboardModule: React.FC = () => {
-  const { db, selectedBandaId, setActiveModule } = useApp();
+  const { db, currentUser, selectedBandaId, setActiveModule } = useApp();
+  const isAdmin = currentUser?.rol === 'Administrador';
+
   const filteredEstudiantes =
     selectedBandaId === 'todas'
       ? db.estudiantes
@@ -38,6 +43,7 @@ export const DashboardModule: React.FC = () => {
     selectedBandaId === 'todas'
       ? db.eventos
       : db.eventos.filter((e) => e.bandaId === selectedBandaId);
+
   // Attendance calculation
   const allAttendanceRecords = filteredEnsayos.flatMap((e) => e.asistencias);
   const totalPresent = allAttendanceRecords.filter((a) => a.estado === 'Presente').length;
@@ -48,6 +54,7 @@ export const DashboardModule: React.FC = () => {
     allAttendanceRecords.length > 0
       ? Math.round(((totalPresent + totalLate) / allAttendanceRecords.length) * 100)
       : 94;
+
   // Section distribution
   const sections: SeccionBanda[] = [
     'Viento Metal',
@@ -57,251 +64,257 @@ export const DashboardModule: React.FC = () => {
     'Guardia de Honor',
     'Bastoneras / Dirección',
   ];
+
   // Instrument states
   const instDisponibles = filteredInstrumentos.filter((i) => i.estado === 'Disponible').length;
   const instPrestados = filteredInstrumentos.filter((i) => i.estado === 'Prestado').length;
   const instMantenimiento = filteredInstrumentos.filter((i) => i.estado === 'En Mantenimiento').length;
   const instDanados = filteredInstrumentos.filter((i) => i.estado === 'Dañado').length;
+
+  const quickActions = [
+    {
+      label: 'Diseñar Coreografía',
+      sub: `${db.coreografias.length} proyectos`,
+      icon: Compass,
+      mod: 'coreografias' as const,
+      accent: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
+    },
+    {
+      label: 'Registrar Estudiante',
+      sub: 'Plantilla y secciones',
+      icon: Users,
+      mod: 'estudiantes' as const,
+      accent: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+    },
+    {
+      label: 'Asignar Instrumento',
+      sub: 'Control de inventario',
+      icon: Wrench,
+      mod: 'instrumentos' as const,
+      accent: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+    },
+    {
+      label: 'Biblioteca Musical',
+      sub: `${db.archivosMusicales.length} audios y PDFs`,
+      icon: Music2,
+      mod: 'biblioteca' as const,
+      accent: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300',
+    },
+    {
+      label: 'Exportar Reportes',
+      sub: 'PDF y Excel',
+      icon: FileBarChart2,
+      mod: 'reportes' as const,
+      accent: 'border-purple-500/30 bg-purple-500/10 text-purple-300',
+    },
+    ...(isAdmin
+      ? [
+          {
+            label: 'Base de Datos',
+            sub: `${db.respaldos.length} respaldos`,
+            icon: DatabaseBackup,
+            mod: 'backups' as const,
+            accent: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300',
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Hero Banner with Quick Launch to Drill Designer */}
-      <div className="rounded-2xl bg-gradient-to-r from-[#0A1628] via-[#12294D] to-[#0D213F] border border-sky-500/30 p-6 shadow-xl relative overflow-hidden">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
+    <div className="space-y-4">
+      {/* Compact Header Banner */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#0A1628] via-[#12294D] to-[#0D213F] border border-sky-500/30 px-5 py-4 shadow-lg">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-bold mb-2">
-              <Compass className="w-3.5 h-3.5" />
-              CENTRO DE COMANDO MUSICAL Y COREOGRAFÍAS
-            </div>
-            <h2 className="text-2xl lg:text-3xl font-extrabold text-white">
-              Panel Principal de Instructores
+            <h2 className="text-xl lg:text-2xl font-extrabold text-white">
+              Panel Principal
             </h2>
-            <p className="text-slate-300 text-sm mt-1 max-w-2xl">
-              Supervisa tus bandas estudiantiles, el estado del inventario instrumental, la asistencia a ensayos y lanza el simulador de
-coreografías en tiempo real.
+            <p className="text-slate-300 text-xs mt-0.5">
+              Resumen de bandas, inventario, asistencia y acceso directo al estudio de coreografías.
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2.5 shrink-0">
             <button
               onClick={() => setActiveModule('coreografias')}
-              className="px-5 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm flex items-center gap-2 shadow-lg shadow-sky-500/25 transition"
+              className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-sky-500/20 transition"
             >
-              <Play className="w-4 h-4 fill-slate-950" />
-              Abrir Estudio de Coreografías
+              <Play className="w-3.5 h-3.5 fill-slate-950" />
+              Estudio de Coreografías
             </button>
             <button
               onClick={() => setActiveModule('ensayos')}
-              className="px-4 py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white font-semibold text-sm border border-slate-600/80 flex items-center gap-2 transition"
+              className="px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white font-semibold text-xs border border-slate-600/80 flex items-center gap-2 transition"
             >
-              <ClipboardCheck className="w-4 h-4 text-sky-400" />
+              <ClipboardCheck className="w-3.5 h-3.5 text-sky-400" />
               Tomar Asistencia
             </button>
           </div>
         </div>
       </div>
+
       {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         <div
           onClick={() => setActiveModule('bandas')}
-          className="cursor-pointer rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/50 p-5 transition group"
+          className="cursor-pointer rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/50 p-4 transition"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Bandas Registradas
+              Bandas
             </span>
-            <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
-              <Flag className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+              <Flag className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="text-3xl font-black text-white">{db.bandas.length}</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-black text-white">{db.bandas.length}</span>
             <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1">
               {db.bandas.filter((b) => b.estado === 'Activa').length} Activas
               <ArrowUpRight className="w-3.5 h-3.5" />
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-2 truncate">
-            Principal: {db.bandas[0]?.nombre || 'Sin bandas'}
+          <p className="text-xs text-slate-400 mt-1.5 truncate">
+            {db.bandas[0]?.nombre || 'Sin bandas'}
           </p>
         </div>
+
         <div
           onClick={() => setActiveModule('estudiantes')}
-          className="cursor-pointer rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/50 p-5 transition group"
+          className="cursor-pointer rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/50 p-4 transition"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Integrantes Estudiantes
+              Estudiantes
             </span>
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-              <Users className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <Users className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="text-3xl font-black text-white">{filteredEstudiantes.length}</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-black text-white">{filteredEstudiantes.length}</span>
             <span className="text-xs font-semibold text-sky-400">
-              {filteredEstudiantes.filter((e) => e.estado === 'Activo').length} Activos en fila
+              {filteredEstudiantes.filter((e) => e.estado === 'Activo').length} Activos
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-2">
-            Distribuidos en 6 secciones instrumentales
+          <p className="text-xs text-slate-400 mt-1.5">
+            6 secciones instrumentales
           </p>
         </div>
+
         <div
           onClick={() => setActiveModule('instrumentos')}
-          className="cursor-pointer rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/50 p-5 transition group"
+          className="cursor-pointer rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/50 p-4 transition"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Inventario de Instrumentos
+              Instrumentos
             </span>
-            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
-              <Wrench className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+              <Wrench className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="text-3xl font-black text-white">{filteredInstrumentos.length}</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-black text-white">{filteredInstrumentos.length}</span>
             <span className="text-xs font-semibold text-amber-300">
               {instPrestados} asignados • {instDisponibles} libres
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-2">
-            {instMantenimiento} en mantenimiento • {instDanados} en taller
+          <p className="text-xs text-slate-400 mt-1.5">
+            {instMantenimiento} mantenimiento • {instDanados} taller
           </p>
         </div>
+
         <div
           onClick={() => setActiveModule('ensayos')}
-          className="cursor-pointer rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/50 p-5 transition group"
+          className="cursor-pointer rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/50 p-4 transition"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Índice de Asistencia
+              Asistencia
             </span>
-            <div className="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
-              <ClipboardCheck className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
+              <ClipboardCheck className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <span className="text-3xl font-black text-white">{attendanceRate}%</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-black text-white">{attendanceRate}%</span>
             <span className="text-xs font-semibold text-emerald-400">
-              {filteredEnsayos.length} ensayos registrados
+              {filteredEnsayos.length} ensayos
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-2">
-            {totalPresent} presentes • {totalLate} retrasos • {totalJustified} justificados
+          <p className="text-xs text-slate-400 mt-1.5">
+            {totalPresent} presentes • {totalLate} retrasos • {totalJustified} justif.
           </p>
         </div>
       </div>
-      {/* Quick Access Bar (Accesos Rápidos) */}
-      <div className="rounded-2xl bg-[#0A1628] border border-slate-800 p-5">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-sky-400 mb-3">
-          Accesos Rápidos de Trabajo
+
+      {/* Quick Access Bar */}
+      <div className="rounded-2xl bg-[#0A1628] border border-slate-800 p-4">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2.5">
+          Accesos Rápidos
         </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {[
-            {
-              label: 'Diseñar Coreografía',
-              sub: `${db.coreografias.length} proyectos`,
-              icon: Compass,
-              mod: 'coreografias' as const,
-              accent: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
-            },
-            {
-              label: 'Registrar Estudiante',
-              sub: 'Plantilla y secciones',
-              icon: Users,
-              mod: 'estudiantes' as const,
-              accent: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
-            },
-            {
-              label: 'Asignar Instrumento',
-              sub: 'Control de serie',
-              icon: Wrench,
-              mod: 'instrumentos' as const,
-              accent: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-            },
-            {
-              label: 'Biblioteca Musical',
-              sub: `${db.archivosMusicales.length} audios y PDFs`,
-              icon: Music2,
-              mod: 'biblioteca' as const,
-              accent: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-300',
-            },
-            {
-              label: 'Exportar Reportes',
-              sub: 'PDF y Excel',
-              icon: FileBarChart2,
-              mod: 'reportes' as const,
-              accent: 'border-purple-500/30 bg-purple-500/10 text-purple-300',
-            },
-            {
-              label: 'Copias de Seguridad',
-              sub: `${db.respaldos.length} respaldos`,
-              icon: DatabaseBackup,
-              mod: 'backups' as const,
-              accent: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300',
-            },
-          ].map((btn) => {
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-3 ${
+            isAdmin ? 'lg:grid-cols-6' : 'lg:grid-cols-5'
+          } gap-2.5`}
+        >
+          {quickActions.map((btn) => {
             const Icon = btn.icon;
             return (
               <button
                 key={btn.label}
                 onClick={() => setActiveModule(btn.mod)}
-                className="p-3.5 rounded-xl bg-[#060D1A] hover:bg-slate-900 border border-slate-800 hover:border-sky-400/50 text-left transition flex flex-col justify-between group"
+                className="p-3 rounded-xl bg-[#060D1A] hover:bg-slate-900 border border-slate-800 hover:border-sky-400/50 text-left transition flex items-center gap-3 group"
               >
-                <div className={`w-9 h-9 rounded-lg border flex items-center justify-center ${btn.accent}`}>
+                <div className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${btn.accent}`}>
                   <Icon className="w-4 h-4" />
                 </div>
-                <div className="mt-3">
-                  <div className="text-xs font-bold text-white group-hover:text-sky-300 transition">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white group-hover:text-sky-300 transition truncate">
                     {btn.label}
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">{btn.sub}</div>
+                  <div className="text-[11px] text-slate-400 truncate">{btn.sub}</div>
                 </div>
               </button>
             );
           })}
         </div>
       </div>
-      {/* Middle Row: Attendance Statistics + Section Breakdown */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      {/* Middle Row: Attendance Statistics + Recent Activities */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Attendance Statistics & Breakdown */}
-        <div className="lg:col-span-7 rounded-2xl bg-[#0A1628] border border-slate-800 p-6">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-base font-bold text-white">
-                Estadísticas de Asistencia y Distribución por Sección
-              </h3>
-              <p className="text-xs text-slate-400">
-                Balance de integrantes activos y cumplimiento en ensayos programados
-              </p>
-            </div>
+        <div className="lg:col-span-7 rounded-2xl bg-[#0A1628] border border-slate-800 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-white">
+              Asistencia y Distribución por Sección
+            </h3>
             <button
               onClick={() => setActiveModule('reportes')}
               className="text-xs font-semibold text-sky-400 hover:underline"
             >
-              Ver reporte completo →
+              Ver reporte →
             </button>
           </div>
-          {/* 4 Attendance Status Pills */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
               <div className="text-[11px] text-emerald-300 font-semibold">Presentes</div>
-              <div className="text-xl font-black text-white mt-0.5">{totalPresent}</div>
+              <div className="text-lg font-black text-white">{totalPresent}</div>
             </div>
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
+            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
               <div className="text-[11px] text-amber-300 font-semibold">Retrasos</div>
-              <div className="text-xl font-black text-white mt-0.5">{totalLate}</div>
+              <div className="text-lg font-black text-white">{totalLate}</div>
             </div>
-            <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30">
+            <div className="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30">
               <div className="text-[11px] text-sky-300 font-semibold">Justificados</div>
-              <div className="text-xl font-black text-white mt-0.5">{totalJustified}</div>
+              <div className="text-lg font-black text-white">{totalJustified}</div>
             </div>
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30">
+            <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30">
               <div className="text-[11px] text-rose-300 font-semibold">Ausentes</div>
-              <div className="text-xl font-black text-white mt-0.5">{totalAbsent}</div>
+              <div className="text-lg font-black text-white">{totalAbsent}</div>
             </div>
           </div>
-          {/* Section Bars */}
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {sections.map((sec) => {
               const count = filteredEstudiantes.filter((e) => e.seccion === sec).length;
               const pct =
@@ -319,10 +332,10 @@ coreografías en tiempo real.
                       {sec}
                     </span>
                     <span className="text-slate-400 font-mono">
-                      {count} integrantes ({pct}%)
+                      {count} ({pct}%)
                     </span>
                   </div>
-                  <div className="w-full h-2.5 rounded-full bg-[#060D1A] overflow-hidden border border-slate-800">
+                  <div className="w-full h-2 rounded-full bg-[#060D1A] overflow-hidden border border-slate-800">
                     <div
                       className="h-full rounded-full transition-all duration-500"
                       style={{
@@ -336,70 +349,69 @@ coreografías en tiempo real.
             })}
           </div>
         </div>
+
         {/* Recent Activities Feed */}
-        <div className="lg:col-span-5 rounded-2xl bg-[#0A1628] border border-slate-800 p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Activity className="w-4 h-4 text-sky-400" />
-                Últimas Actividades
-              </h3>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/30">
-                En vivo
-              </span>
-            </div>
-            <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-              {db.actividades.slice(0, 7).map((act) => (
-                <div
-                  key={act.id}
-                  className="p-3 rounded-xl bg-[#060D1A] border border-slate-800/90 flex items-start gap-3"
-                >
-                  <div className="mt-0.5">
-                    {act.tipo === 'exito' ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    ) : act.tipo === 'alerta' ? (
-                      <AlertTriangle className="w-4 h-4 text-amber-400" />
-                    ) : (
-                      <Clock className="w-4 h-4 text-sky-400" />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-sky-400">{act.modulo}</span>
-                      <span className="text-[10px] text-slate-500 font-mono">{act.fecha}</span>
-                    </div>
-                    <p className="text-xs text-slate-200 mt-0.5 leading-snug">{act.accion}</p>
-                    <span className="text-[11px] text-slate-400">Por: {act.usuario}</span>
-                  </div>
+        <div className="lg:col-span-5 rounded-2xl bg-[#0A1628] border border-slate-800 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <Activity className="w-4 h-4 text-sky-400" />
+              Últimas Actividades
+            </h3>
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/30">
+              En vivo
+            </span>
+          </div>
+          <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
+            {db.actividades.slice(0, 6).map((act) => (
+              <div
+                key={act.id}
+                className="p-2.5 rounded-xl bg-[#060D1A] border border-slate-800/90 flex items-start gap-2.5"
+              >
+                <div className="mt-0.5 shrink-0">
+                  {act.tipo === 'exito' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  ) : act.tipo === 'alerta' ? (
+                    <AlertTriangle className="w-4 h-4 text-amber-400" />
+                  ) : (
+                    <Clock className="w-4 h-4 text-sky-400" />
+                  )}
                 </div>
-              ))}
-            </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-sky-400">{act.modulo}</span>
+                    <span className="text-[10px] text-slate-500 font-mono">{act.fecha}</span>
+                  </div>
+                  <p className="text-xs text-slate-200 mt-0.5 leading-snug">{act.accion}</p>
+                  <span className="text-[11px] text-slate-400">Por: {act.usuario}</span>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
+
       {/* Bottom Row: Próximos Ensayos + Próximas Presentaciones */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Próximos Ensayos */}
-        <div className="rounded-2xl bg-[#0A1628] border border-slate-800 p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div className="rounded-2xl bg-[#0A1628] border border-slate-800 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <CalendarClock className="w-4 h-4 text-sky-400" />
-              Próximos Ensayos Programados
+              Próximos Ensayos
             </h3>
             <button
               onClick={() => setActiveModule('ensayos')}
               className="text-xs font-semibold text-sky-400 hover:underline"
             >
-              Gestionar ensayos →
+              Gestionar →
             </button>
           </div>
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {filteredEnsayos.slice(0, 3).map((ens) => {
               const banda = db.bandas.find((b) => b.id === ens.bandaId);
               return (
                 <div
                   key={ens.id}
-                  className="p-4 rounded-xl bg-[#060D1A] border border-slate-800 hover:border-sky-500/40 transition"
+                  className="p-3 rounded-xl bg-[#060D1A] border border-slate-800 hover:border-sky-500/40 transition"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
@@ -407,35 +419,38 @@ coreografías en tiempo real.
                     </span>
                     <span className="text-xs font-semibold text-emerald-400">{ens.seccion}</span>
                   </div>
-                  <h4 className="text-sm font-bold text-white mt-2">{ens.objetivo}</h4>
-                  <div className="text-xs text-slate-400 mt-1 flex items-center justify-between">
-                    <span>📍 {ens.lugar}</span>
-                    <span className="text-slate-500">{banda?.nombre}</span>
+                  <h4 className="text-xs font-bold text-white mt-1.5">{ens.objetivo}</h4>
+                  <div className="text-[11px] text-slate-400 mt-1 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1 truncate">
+                      <MapPin className="w-3 h-3 text-sky-400 shrink-0" />
+                      {ens.lugar}
+                    </span>
+                    <span className="text-slate-500 truncate">{banda?.nombre}</span>
                   </div>
                 </div>
               );
             })}
           </div>
         </div>
-        {/* Próximas Presentaciones */}
-        <div className="rounded-2xl bg-[#0A1628] border border-slate-800 p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
+
+        <div className="rounded-2xl bg-[#0A1628] border border-slate-800 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-400" />
-              Próximas Presentaciones y Eventos
+              Próximos Eventos
             </h3>
             <button
               onClick={() => setActiveModule('eventos')}
               className="text-xs font-semibold text-sky-400 hover:underline"
             >
-              Ver calendario de eventos →
+              Calendario →
             </button>
           </div>
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {filteredEventos.slice(0, 3).map((evt) => (
               <div
                 key={evt.id}
-                className="p-4 rounded-xl bg-[#060D1A] border border-slate-800 hover:border-amber-500/40 transition"
+                className="p-3 rounded-xl bg-[#060D1A] border border-slate-800 hover:border-amber-500/40 transition"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
@@ -443,17 +458,19 @@ coreografías en tiempo real.
                   </span>
                   <span className="text-xs font-semibold text-sky-400">{evt.estado}</span>
                 </div>
-                <h4 className="text-sm font-bold text-white mt-2">{evt.nombre}</h4>
-                <p className="text-xs text-slate-400 mt-1">
-                  📍 {evt.ubicacion} — {evt.ordenPresentacion}
+                <h4 className="text-xs font-bold text-white mt-1.5">{evt.nombre}</h4>
+                <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
+                  <MapPin className="w-3 h-3 text-amber-400 shrink-0" />
+                  {evt.ubicacion} — {evt.ordenPresentacion}
                 </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {evt.programaMusical.slice(0, 2).map((obra, i) => (
                     <span
                       key={i}
-                      className="text-[11px] px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300"
+                      className="text-[11px] px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300 inline-flex items-center gap-1"
                     >
-                      🎵 {obra}
+                      <Music className="w-3 h-3 text-sky-400" />
+                      {obra}
                     </span>
                   ))}
                 </div>

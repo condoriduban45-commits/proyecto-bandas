@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FileBarChart2,
   FileText,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
 import { exportPrintablePDFReport, exportToExcelCSV } from '../utils/exportHelpers';
+import { PaginationControls } from './PaginationControls';
 type ReportCategory =
   | 'estudiantes'
   | 'asistencia'
@@ -24,6 +25,12 @@ type ReportCategory =
 export const ReportesModule: React.FC = () => {
   const { db, selectedBandaId, notify } = useApp();
   const [activeReport, setActiveReport] = useState<ReportCategory>('estudiantes');
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 10;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeReport, selectedBandaId]);
   const reportData = useMemo(() => {
     const bandFilter = (bId: string) =>
       selectedBandaId === 'todas' || bId === selectedBandaId;
@@ -191,40 +198,34 @@ export const ReportesModule: React.FC = () => {
     notify(`Reporte "${reportData.title}" descargado en formato Excel (.csv).`, 'exito');
   };
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#0A1628] border border-slate-800 rounded-2xl p-6">
+    <div className="space-y-4">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0A1628] border border-slate-800 rounded-2xl px-5 py-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-sky-400">
-            Módulo 12 • Inteligencia y Documentación Oficial
-          </span>
-          <h2 className="text-2xl font-extrabold text-white mt-1 flex items-center gap-2.5">
-            <FileBarChart2 className="w-6 h-6 text-sky-400" />
-            Centro Generador de Reportes (PDF y Excel)
+          <h2 className="text-xl font-extrabold text-white flex items-center gap-2.5">
+            <FileBarChart2 className="w-5 h-5 text-sky-400" />
+            Reportes (PDF y Excel)
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Genera, previsualiza y descarga informes institucionales listos para dirección o archivo administrativo.
-          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleDownloadPDF}
-            className="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-rose-500/20"
+            className="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs flex items-center gap-1.5"
           >
             <FileText className="w-4 h-4" />
-            Descargar Reporte en PDF
+            Descargar PDF
           </button>
           <button
             onClick={handleDownloadExcel}
-            className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-emerald-500/20"
+            className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            Descargar Reporte en Excel (.CSV)
+            Descargar Excel (.CSV)
           </button>
         </div>
       </div>
       {/* Report Category Tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
         {[
           { id: 'estudiantes', label: 'Estudiantes', icon: Users },
           { id: 'asistencia', label: 'Asistencia', icon: ClipboardCheck },
@@ -239,27 +240,29 @@ export const ReportesModule: React.FC = () => {
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveReport(tab.id as ReportCategory)}
-              className={`p-3 rounded-xl border text-left transition flex flex-col justify-between ${
+              onClick={() => {
+                setActiveReport(tab.id as ReportCategory);
+                setCurrentPage(1);
+              }}
+              className={`p-2.5 rounded-xl border text-left transition flex items-center gap-2 ${
                 isCurrent
-                  ? 'bg-sky-500 text-slate-950 border-sky-400 font-extrabold shadow-lg shadow-sky-500/15'
+                  ? 'bg-sky-500 text-slate-950 border-sky-400 font-extrabold'
                   : 'bg-[#0A1628] text-slate-300 border-slate-800 hover:border-slate-700'
               }`}
             >
-              <Icon className={`w-4 h-4 ${isCurrent ? 'text-slate-950' : 'text-sky-400'}`} />
-              <span className="text-xs mt-2 block">{tab.label}</span>
+              <Icon className={`w-4 h-4 shrink-0 ${isCurrent ? 'text-slate-950' : 'text-sky-400'}`} />
+              <span className="text-xs truncate">{tab.label}</span>
             </button>
           );
         })}
       </div>
       {/* Live Preview Table */}
       <div className="bg-[#0A1628] border border-slate-800 rounded-2xl overflow-hidden">
-        <div className="p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="px-4 py-3 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h3 className="text-base font-extrabold text-white">{reportData.title}</h3>
-            <p className="text-xs text-slate-400">{reportData.subtitle}</p>
+            <h3 className="text-sm font-extrabold text-white">{reportData.title}</h3>
           </div>
-          <span className="text-xs font-mono px-3 py-1 rounded-full bg-[#060D1A] border border-slate-700 text-sky-300">
+          <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-[#060D1A] border border-slate-700 text-sky-300 self-start sm:self-auto">
             Total registros: {reportData.rows.length}
           </span>
         </div>
@@ -268,30 +271,39 @@ export const ReportesModule: React.FC = () => {
             <thead>
               <tr className="bg-[#060D1A] text-slate-400 border-b border-slate-800 uppercase tracking-wider text-[11px]">
                 {reportData.headers.map((h, i) => (
-                  <th key={i} className="py-3.5 px-4">
+                  <th key={i} className="py-2.5 px-3">
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
-              {reportData.rows.map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-slate-900/60">
-                  {row.map((cell, cIdx) => (
-                    <td
-                      key={cIdx}
-                      className={`py-3 px-4 ${
-                        cIdx === 0 ? 'font-mono font-bold text-sky-400' : 'text-slate-200'
-                      }`}
-                    >
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {reportData.rows
+                .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+                .map((row, rIdx) => (
+                  <tr key={rIdx} className="hover:bg-slate-900/60">
+                    {row.map((cell, cIdx) => (
+                      <td
+                        key={cIdx}
+                        className={`py-2.5 px-3 ${
+                          cIdx === 0 ? 'font-mono font-bold text-sky-400' : 'text-slate-200'
+                        }`}
+                      >
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
+        <PaginationControls
+          currentPage={currentPage}
+          totalItems={reportData.rows.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={setCurrentPage}
+          itemLabel="registros"
+        />
       </div>
     </div>
   );

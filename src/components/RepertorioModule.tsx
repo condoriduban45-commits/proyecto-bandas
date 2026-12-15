@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ListMusic,
   Plus,
@@ -9,11 +9,16 @@ import {
   Mic2,
   Edit3,
   Trash2,
+  Clock,
+  FileMusic,
+  Headphones,
+  Flag,
   X,
 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
 import { RepertorioMusical } from '../types';
 import { audioEngine } from '../utils/audioEngine';
+import { PaginationControls } from './PaginationControls';
 export const RepertorioModule: React.FC = () => {
   const {
     db,
@@ -23,6 +28,8 @@ export const RepertorioModule: React.FC = () => {
     setActiveModule,
   } = useApp();
   const [playingRepId, setPlayingRepId] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 10;
   const [showModal, setShowModal] = useState(false);
   const [solosText, setSolosText] = useState('');
   const [form, setForm] = useState<Omit<RepertorioMusical, 'id'> & { id?: string }>({
@@ -45,6 +52,15 @@ export const RepertorioModule: React.FC = () => {
       (r) => selectedBandaId === 'todas' || r.bandaId === selectedBandaId
     );
   }, [db.repertorios, selectedBandaId]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedBandaId]);
+
+  const paginatedRepertorio = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredRepertorio.slice(start, start + PAGE_SIZE);
+  }, [filteredRepertorio, currentPage]);
   const handleTogglePlay = (rep: RepertorioMusical) => {
     if (playingRepId === rep.id) {
       audioEngine.stop();
@@ -114,25 +130,18 @@ export const RepertorioModule: React.FC = () => {
     setShowModal(false);
   };
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#0A1628] border border-slate-800 rounded-2xl p-6">
+    <div className="space-y-4">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0A1628] border border-slate-800 rounded-2xl px-5 py-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-sky-400">
-            Módulo 11 • Dirección Artística y Repertorio
-          </span>
-          <h2 className="text-2xl font-extrabold text-white mt-1 flex items-center gap-2.5">
-            <ListMusic className="w-6 h-6 text-sky-400" />
-            Planificación Musical y Repertorios
+          <h2 className="text-xl font-extrabold text-white flex items-center gap-2.5">
+            <ListMusic className="w-5 h-5 text-sky-400" />
+            Planificación Musical ({filteredRepertorio.length})
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Organiza las obras musicales, tonalidades, tempos BPM, solos, secciones destacadas y su vinculación con eventos, partituras y
-coreografías.
-          </p>
         </div>
         <button
           onClick={openCreateModal}
-          className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-sky-500/20 self-start lg:self-auto"
+          className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           Agregar Obra al Repertorio
@@ -140,7 +149,7 @@ coreografías.
       </div>
       {/* Repertoire Cards */}
       <div className="space-y-4">
-        {filteredRepertorio.map((rep) => {
+        {paginatedRepertorio.map((rep) => {
           const partitura = db.archivosMusicales.find((a) => a.id === rep.partituraId);
           const audio = db.archivosMusicales.find((a) => a.id === rep.audioId);
           const coreo = db.coreografias.find((c) => c.id === rep.coreografiaId);
@@ -149,22 +158,23 @@ coreografías.
           return (
             <div
               key={rep.id}
-              className="rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/40 p-6 transition"
+              className="rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/40 p-4 sm:p-5 transition"
             >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">
                       Tonalidad: {rep.tonalidad}
                     </span>
                     <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                      ♩ = {rep.bpm} BPM ({rep.compas})
+                      {rep.bpm} BPM ({rep.compas})
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-mono bg-slate-800 text-slate-300">
-                      ⏱ Duración: {rep.duracion}
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-mono bg-slate-800 text-slate-300 inline-flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-sky-400" />
+                      {rep.duracion}
                     </span>
                   </div>
-                  <h3 className="text-xl font-extrabold text-white mt-2">{rep.titulo}</h3>
+                  <h3 className="text-lg font-extrabold text-white mt-2">{rep.titulo}</h3>
                   <p className="text-xs text-slate-400">
                     Compositor / Arreglista: <strong>{rep.compositor}</strong>
                   </p>
@@ -172,7 +182,11 @@ coreografías.
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     onClick={() => handleTogglePlay(rep)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${                      isPlayingThis                        ? 'bg-rose-500 text-white'                        : 'bg-sky-500 hover:bg-sky-400 text-slate-950'                    }`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                      isPlayingThis
+                        ? 'bg-rose-500 text-white'
+                        : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+                    }`}
                   >
                     {isPlayingThis ? (
                       <>
@@ -182,13 +196,13 @@ coreografías.
                     ) : (
                       <>
                         <Play className="w-3.5 h-3.5 fill-slate-950" />
-                        Escuchar Audio Asociado
+                        Escuchar Audio
                       </>
                     )}
                   </button>
                   <button
                     onClick={() => setActiveModule('coreografias')}
-                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold flex items-center gap-1.5"
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Compass className="w-3.5 h-3.5" />
                     Abrir Coreografía
@@ -196,42 +210,52 @@ coreografías.
                   <button
                     onClick={() => openEditModal(rep)}
                     className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400"
+                    title="Editar obra"
                   >
                     <Edit3 className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => deleteRepertorio(rep.id)}
                     className="p-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-rose-400"
+                    title="Eliminar obra"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
               {/* Linked Assets Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 my-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 my-3.5 text-xs">
                 <div className="p-3 rounded-xl bg-[#060D1A] border border-slate-800">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">
                     Evento Asignado
                   </span>
                   <div className="font-bold text-amber-300 mt-0.5 flex items-center gap-1.5 truncate">
                     <Trophy className="w-3.5 h-3.5 shrink-0" />
-                    {evento?.nombre || 'Repertorio General'}
+                    <span className="truncate">{evento?.nombre || 'Repertorio General'}</span>
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-[#060D1A] border border-slate-800">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">
                     Partitura y Audio Asociados
                   </span>
-                  <div className="font-bold text-white mt-0.5 truncate">
-                    🎼 {partitura?.nombre || 'Score General'} • 🎧 {audio?.nombre || 'Audio Master'}
+                  <div className="font-bold text-white mt-0.5 flex items-center gap-2 min-w-0">
+                    <span className="inline-flex items-center gap-1 truncate">
+                      <FileMusic className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                      <span className="truncate">{partitura?.nombre || 'Score General'}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 truncate text-slate-300">
+                      <Headphones className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span className="truncate">{audio?.nombre || 'Audio Master'}</span>
+                    </span>
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-[#060D1A] border border-slate-800">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                    Coreografía de Campo Vinculada
+                    Coreografía Vinculada
                   </span>
-                  <div className="font-bold text-sky-300 mt-0.5 truncate">
-                    🚩 {coreo?.nombre || 'Sin coreografía'}
+                  <div className="font-bold text-sky-300 mt-0.5 flex items-center gap-1.5 truncate">
+                    <Flag className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{coreo?.nombre || 'Sin coreografía'}</span>
                   </div>
                 </div>
               </div>
@@ -239,15 +263,15 @@ coreografías.
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-sky-400 mb-2 flex items-center gap-1.5">
                   <Mic2 className="w-3.5 h-3.5" />
-                  Solos y Secciones Importantes de la Obra ({rep.solosYSecciones.length})
+                  Solos y Secciones Importantes ({rep.solosYSecciones.length})
                 </h4>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                   {rep.solosYSecciones.map((sol) => (
                     <div
                       key={sol.id}
                       className="p-3 rounded-xl bg-[#060D1A] border border-slate-800/90 text-xs"
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="font-mono font-bold text-sky-400">{sol.compases}</span>
                         <span className="text-[11px] font-bold text-emerald-300">
                           {sol.seccionOInstrumento}
@@ -263,6 +287,17 @@ coreografías.
           );
         })}
       </div>
+      {filteredRepertorio.length > PAGE_SIZE && (
+        <div className="rounded-2xl overflow-hidden border border-slate-800">
+          <PaginationControls
+            currentPage={currentPage}
+            totalItems={filteredRepertorio.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="obras"
+          />
+        </div>
+      )}
       {/* Modal Crear / Editar Repertorio */}
       {showModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">

@@ -72,6 +72,7 @@ export const INITIAL_DATABASE: DatabaseState = {
     {
       id: 'usr-admin',
       nombre: 'Mtro. Alejandro Valdivia',
+      nickname: 'alejandro.valdivia',
       email: 'admin@marchingband.edu',
       password: 'Admin2026!',
       rol: 'Administrador',
@@ -87,6 +88,7 @@ export const INITIAL_DATABASE: DatabaseState = {
     {
       id: 'usr-instructor',
       nombre: 'Prof. Valeria Montenegro',
+      nickname: 'valeria.montenegro',
       email: 'instructor@marchingband.edu',
       password: 'Band2026!',
       rol: 'Instructor',
@@ -102,6 +104,7 @@ export const INITIAL_DATABASE: DatabaseState = {
     {
       id: 'usr-asistente',
       nombre: 'Lic. Gabriel Torrico',
+      nickname: 'gabriel.torrico',
       email: 'asistente@marchingband.edu',
       password: 'Asist2026!',
       rol: 'Asistente',

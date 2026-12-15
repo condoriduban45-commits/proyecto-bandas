@@ -17,6 +17,13 @@ import {
   RoleType,
   User,
 } from '../types';
+import {
+  validateCargo,
+  validateDescriptiveText,
+  validateEmail,
+  validateFullName,
+  validateNickname,
+} from '../utils/validationRules';
 import { INITIAL_DATABASE } from '../data/initialDatabase';
 import { ComposicionMusical } from '../utils/musicTheoryEngine';
 import { INITIAL_COMPOSICIONES } from '../data/initialCompositions';
@@ -74,9 +81,9 @@ interface AppContextType {
   ) => Promise<{ ok: boolean; error?: string }>;
   registerAccount: (payload: {
     nombre: string;
+    nickname: string;
     email: string;
     password: string;
-    rol: RoleType;
     institucion: string;
     cargo: string;
   }) => Promise<{ ok: boolean; error?: string }>;
@@ -89,7 +96,7 @@ interface AppContextType {
     code: string,
     newPassword: string
   ) => Promise<{ ok: boolean; error?: string }>;
-  updateUserProfile: (patch: Partial<User>) => void;
+  updateUserProfile: (patch: Partial<User>) => Promise<{ ok: boolean; error?: string }>;
   changeUserPassword: (
     currentPassword: string,
     newPassword: string
@@ -136,7 +143,7 @@ interface AppContextType {
       id?: string;
       password?: string;
     }
-  ) => void;
+  ) => Promise<{ ok: boolean; error?: string }>;
   deleteUserByAdmin: (id: string) => void;
   updateRolePermissionMatrix: (rol: RoleType, patch: Partial<RolePermissionMatrix>) => void;
 }
@@ -468,20 +475,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const registerAccount = async (payload: {
     nombre: string;
+    nickname: string;
     email: string;
     password: string;
-    rol: RoleType;
     institucion: string;
     cargo: string;
   }) => {
+    const nameCheck = validateFullName(payload.nombre);
+    if (!nameCheck.valid) return { ok: false, error: nameCheck.error };
+    const nickCheck = validateNickname(payload.nickname);
+    if (!nickCheck.valid) return { ok: false, error: nickCheck.error };
+    const emailCheck = validateEmail(payload.email);
+    if (!emailCheck.valid) return { ok: false, error: emailCheck.error };
+    const cargoCheck = validateCargo(payload.cargo);
+    if (!cargoCheck.valid) return { ok: false, error: cargoCheck.error };
+    const instCheck = validateDescriptiveText(
+      payload.institucion || 'Institución Educativa',
+      'Institución educativa',
+      3,
+      160
+    );
+    if (!instCheck.valid) return { ok: false, error: instCheck.error };
+
     if (backendMode === 'neon') {
       try {
         const res = await authApi.register({
-          nombre: payload.nombre,
-          email: payload.email,
+          nombre: nameCheck.normalized,
+          nickname: nickCheck.normalized,
+          email: emailCheck.normalized,
           password: payload.password,
-          institucion: payload.institucion,
-          cargo: payload.cargo,
+          institucion: instCheck.normalized,
+          cargo: cargoCheck.normalized,
         });
         setLocalSessionUserId(null);
         setStoredToken(res.token, false);
@@ -497,25 +521,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    const cleanEmail = payload.email.trim().toLowerCase();
+    const cleanEmail = emailCheck.normalized;
+    const cleanNick = nickCheck.normalized;
     if (db.usuarios.some((u) => u.email.toLowerCase() === cleanEmail)) {
       return { ok: false, error: 'Ya existe una cuenta registrada con este correo electrónico.' };
     }
-    const initials = payload.nombre
+    if (db.usuarios.some((u) => (u.nickname || '').toLowerCase() === cleanNick)) {
+      return { ok: false, error: 'Este nickname ya está en uso. Elige otro.' };
+    }
+    const initials = nameCheck.normalized
       .split(' ')
       .map((p) => p[0])
       .join('')
       .toUpperCase()
       .slice(0, 2);
+    // El registro público siempre asigna el rol Asistente
     const newUser: User = {
       id: `usr-${Date.now()}`,
-      nombre: payload.nombre.trim(),
+      nombre: nameCheck.normalized,
+      nickname: cleanNick,
       email: cleanEmail,
       password: payload.password,
-      rol: payload.rol,
-      cargo: payload.cargo || `${payload.rol} de Banda`,
-      institucion: payload.institucion || 'Institución Educativa',
-      telefono: '+591 700-00000',
+      rol: 'Asistente',
+      cargo: cargoCheck.normalized,
+      institucion: instCheck.normalized,
+      telefono: '',
       avatar: initials || 'MB',
       biografia: 'Cuenta registrada en MARCHCORE.',
       activo: true,
@@ -532,12 +562,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setStoredToken(null);
     setLocalSessionUserId(newUser.id, false);
     setCurrentUser(newUser);
-    notify(`Cuenta creada exitosamente. ¡Bienvenido(a), ${newUser.nombre}!`, 'exito');
+    notify(`Cuenta creada exitosamente (Asistente). ¡Bienvenido(a), ${newUser.nombre}!`, 'exito');
     return { ok: true };
   };
 
   const logout = () => {
     if (
+      currentUser?.rol === 'Administrador' &&
       db.configuracion.respaldoAutomatico &&
       db.configuracion.frecuenciaRespaldo === 'Al cerrar sesión'
     ) {
@@ -614,9 +645,66 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { ok: true };
   };
 
-  const updateUserProfile = (patch: Partial<User>) => {
-    if (!currentUser) return;
-    const updated = { ...currentUser, ...patch };
+  const updateUserProfile = async (
+    patch: Partial<User>
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!currentUser) return { ok: false, error: 'No hay sesión activa.' };
+
+    // Nunca permitir cambiar rol ni estado desde el perfil propio
+    const { rol: _ignoredRol, activo: _ignoredActivo, ...safePatch } = patch;
+    const normalizedPatch: Partial<User> = { ...safePatch };
+
+    if (safePatch.nombre !== undefined) {
+      const check = validateFullName(safePatch.nombre);
+      if (!check.valid) return { ok: false, error: check.error };
+      normalizedPatch.nombre = check.normalized;
+    }
+    if (safePatch.nickname !== undefined) {
+      const check = validateNickname(safePatch.nickname);
+      if (!check.valid) return { ok: false, error: check.error };
+      if (
+        backendMode === 'local' &&
+        db.usuarios.some(
+          (u) => u.id !== currentUser.id && (u.nickname || '').toLowerCase() === check.normalized
+        )
+      ) {
+        return { ok: false, error: 'Este nickname ya está en uso por otro usuario.' };
+      }
+      normalizedPatch.nickname = check.normalized;
+    }
+    if (safePatch.cargo !== undefined) {
+      const check = validateCargo(safePatch.cargo);
+      if (!check.valid) return { ok: false, error: check.error };
+      normalizedPatch.cargo = check.normalized;
+    }
+    if (safePatch.institucion !== undefined && safePatch.institucion.trim()) {
+      const check = validateDescriptiveText(safePatch.institucion, 'Institución educativa', 3, 160);
+      if (!check.valid) return { ok: false, error: check.error };
+      normalizedPatch.institucion = check.normalized;
+    }
+
+    if (backendMode === 'neon') {
+      try {
+        setServerSyncStatus('guardando');
+        const res = await authApi.updateProfile(normalizedPatch);
+        setCurrentUser(res.user);
+        setDb((prev) => ({
+          ...prev,
+          usuarios: prev.usuarios.map((u) => (u.id === res.user.id ? res.user : u)),
+        }));
+        setServerSyncStatus('sincronizado');
+        setLastSavedAt(new Date().toLocaleTimeString('es-ES'));
+        notify('Perfil actualizado correctamente.');
+        return { ok: true };
+      } catch (err) {
+        setServerSyncStatus('sincronizado');
+        const msg = err instanceof Error ? err.message : 'Error al actualizar perfil';
+        notify(msg, 'alerta');
+        return { ok: false, error: msg };
+      }
+    }
+
+    const updated = { ...currentUser, ...normalizedPatch };
     setCurrentUser(updated);
     const nextDb = appendActivity(
       {
@@ -628,14 +716,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       'exito'
     );
     persistLocalFallback(nextDb);
-
-    if (backendMode === 'neon') {
-      runServerSync(async () => {
-        const res = await authApi.updateProfile(patch);
-        setCurrentUser(res.user);
-      }, 'Error al actualizar perfil');
-    }
     notify('Perfil actualizado correctamente.');
+    return { ok: true };
   };
 
   const changeUserPassword = async (currentPassword: string, newPassword: string) => {
@@ -814,7 +896,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const nextDb = appendActivity(
       { ...db, instrumentos: nextList, asignaciones: nextAsignaciones },
       'Instrumentos',
-      `${isEdit ? 'Actualizó' : 'Registró'} instrumento ${record.nombre} (${record.numeroSerie})`,
+      `${isEdit ? 'Actualizó' : 'Registró'} instrumento ${record.nombre} (${record.numeroSerie || 'S/N'})`,
       'exito'
     );
     persistLocalFallback(nextDb);
@@ -1446,6 +1528,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const restoreBackupData = (backupData: DatabaseState, sourceName: string) => {
+    if (currentUser?.rol !== 'Administrador') {
+      notify('Solo un Administrador autorizado puede restaurar la base de datos.', 'alerta');
+      return;
+    }
     const merged: DatabaseState = {
       ...backupData,
       respaldos: db.respaldos,
@@ -1468,6 +1554,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteBackup = (id: string) => {
+    if (currentUser?.rol !== 'Administrador') {
+      notify('Solo un Administrador autorizado puede eliminar respaldos.', 'alerta');
+      return;
+    }
     const nextDb = appendActivity(
       { ...db, respaldos: db.respaldos.filter((b) => b.id !== id) },
       'Backups',
@@ -1487,6 +1577,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // CONFIGURACIÓN Y USUARIOS
   const updateConfiguracion = (patch: Partial<ConfiguracionSistema>) => {
+    if (currentUser?.rol !== 'Administrador') {
+      notify('Solo un Administrador autorizado puede modificar la configuración del sistema.', 'alerta');
+      return;
+    }
     const nextDb = appendActivity(
       { ...db, configuracion: { ...db.configuracion, ...patch } },
       'Configuración',
@@ -1504,17 +1598,93 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const saveUserByAdmin = (
+  const saveUserByAdmin = async (
     usrData: Omit<User, 'id' | 'creadoEn' | 'ultimoAcceso' | 'password'> & {
       id?: string;
       password?: string;
     }
-  ) => {
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (currentUser?.rol !== 'Administrador') {
+      const msg = 'Solo un Administrador autorizado puede gestionar usuarios y roles.';
+      notify(msg, 'alerta');
+      return { ok: false, error: msg };
+    }
+
+    const nameCheck = validateFullName(usrData.nombre);
+    if (!nameCheck.valid) return { ok: false, error: nameCheck.error };
+    const nickCheck = validateNickname(usrData.nickname || '');
+    if (!nickCheck.valid) return { ok: false, error: nickCheck.error };
+    const emailCheck = validateEmail(usrData.email);
+    if (!emailCheck.valid) return { ok: false, error: emailCheck.error };
+    const cargoCheck = validateCargo(usrData.cargo);
+    if (!cargoCheck.valid) return { ok: false, error: cargoCheck.error };
+
     const isEdit = Boolean(usrData.id);
     const tempId = usrData.id || `usr-${Date.now()}`;
     const existing = db.usuarios.find((u) => u.id === tempId);
-    const record: User = {
+
+    if (isEdit && currentUser.id === tempId && usrData.rol !== currentUser.rol) {
+      return { ok: false, error: 'No puedes modificar tu propio rol para alterar privilegios.' };
+    }
+    if (isEdit && currentUser.id === tempId && usrData.activo === false) {
+      return { ok: false, error: 'No puedes desactivar tu propia cuenta en sesión.' };
+    }
+
+    if (
+      db.usuarios.some(
+        (u) => u.id !== tempId && u.email.toLowerCase() === emailCheck.normalized
+      )
+    ) {
+      return { ok: false, error: 'Ya existe un usuario con ese correo electrónico.' };
+    }
+    if (
+      db.usuarios.some(
+        (u) => u.id !== tempId && (u.nickname || '').toLowerCase() === nickCheck.normalized
+      )
+    ) {
+      return { ok: false, error: 'Este nickname ya está en uso por otro usuario.' };
+    }
+
+    const cleanUsrData = {
       ...usrData,
+      nombre: nameCheck.normalized,
+      nickname: nickCheck.normalized,
+      email: emailCheck.normalized,
+      cargo: cargoCheck.normalized,
+    };
+
+    if (backendMode === 'neon') {
+      const realId = resolveId(tempId);
+      try {
+        setServerSyncStatus('guardando');
+        const { id: _ignored, ...payload } = cleanUsrData;
+        const res =
+          isEdit && UUID_REGEX.test(realId)
+            ? await systemApi.updateUser(realId, payload)
+            : await systemApi.createUser({
+                ...payload,
+                password: payload.password || 'Band2026!',
+              });
+        setDb((prev) => ({
+          ...prev,
+          usuarios: isEdit
+            ? prev.usuarios.map((u) => (u.id === tempId || u.id === res.data.id ? res.data : u))
+            : [...prev.usuarios, res.data],
+        }));
+        if (currentUser.id === res.data.id) setCurrentUser(res.data);
+        setServerSyncStatus('sincronizado');
+        setLastSavedAt(new Date().toLocaleTimeString('es-ES'));
+        notify(`Usuario "${res.data.nombre}" guardado correctamente.`);
+        return { ok: true };
+      } catch (err) {
+        setServerSyncStatus('sincronizado');
+        const msg = err instanceof Error ? err.message : 'Error al guardar usuario';
+        return { ok: false, error: msg };
+      }
+    }
+
+    const record: User = {
+      ...cleanUsrData,
       id: tempId,
       creadoEn: existing?.creadoEn || new Date().toISOString().slice(0, 10),
       ultimoAcceso: existing?.ultimoAcceso || 'Nunca',
@@ -1531,30 +1701,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     persistLocalFallback(nextDb);
     if (currentUser?.id === tempId) setCurrentUser(record);
     notify(`Usuario "${record.nombre}" guardado correctamente.`);
-
-    if (backendMode === 'neon') {
-      const realId = resolveId(tempId);
-      runServerSync(async () => {
-        const { id: _ignored, ...payload } = usrData;
-        const res =
-          isEdit && UUID_REGEX.test(realId)
-            ? await systemApi.updateUser(realId, payload)
-            : await systemApi.createUser({
-                ...payload,
-                password: payload.password || 'Band2026!',
-              });
-        if (!isEdit) idMapRef.current.set(tempId, res.data.id);
-        setDb((prev) => ({
-          ...prev,
-          usuarios: prev.usuarios.map((u) =>
-            u.id === tempId || u.id === res.data.id ? res.data : u
-          ),
-        }));
-      }, 'Error al guardar usuario');
-    }
+    return { ok: true };
   };
 
   const deleteUserByAdmin = (id: string) => {
+    if (currentUser?.rol !== 'Administrador') {
+      notify('Solo un Administrador autorizado puede eliminar usuarios.', 'alerta');
+      return;
+    }
     if (currentUser?.id === id) {
       notify('No puedes eliminar tu propia cuenta en sesión.', 'alerta');
       return;
@@ -1580,6 +1734,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     rol: RoleType,
     patch: Partial<RolePermissionMatrix>
   ) => {
+    if (currentUser?.rol !== 'Administrador') {
+      notify('Solo un Administrador autorizado puede modificar permisos.', 'alerta');
+      return;
+    }
     const nextRoles = db.permisosRoles.map((r) => (r.rol === rol ? { ...r, ...patch } : r));
     const nextDb = appendActivity(
       { ...db, permisosRoles: nextRoles },

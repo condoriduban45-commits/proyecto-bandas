@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   Plus,
@@ -18,6 +18,8 @@ import { mediaApi } from '../services/api';
 import { Estudiante, SeccionBanda } from '../types';
 import { SECTION_COLORS } from '../utils/formationGenerators';
 import { exportPrintablePDFReport, exportToExcelCSV } from '../utils/exportHelpers';
+import { validateDescriptiveText, validateFullName } from '../utils/validationRules';
+import { PaginationControls } from './PaginationControls';
 const SECCIONES: SeccionBanda[] = [
   'Viento Metal',
   'Viento Madera',
@@ -41,7 +43,10 @@ export const EstudiantesModule: React.FC = () => {
   const [filterInstrumento, setFilterInstrumento] = useState<string>('todos');
   const [filterEstado, setFilterEstado] = useState<string>('todos');
   const [viewMode, setViewMode] = useState<'tabla' | 'secciones'>('tabla');
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 10;
   const [showModal, setShowModal] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [form, setForm] = useState<Omit<Estudiante, 'id'> & { id?: string }>({
     bandaId: selectedBandaId === 'todas' ? db.bandas[0]?.id || 'banda-1' : selectedBandaId,
     numeroIntegrante: 'T-04',
@@ -73,6 +78,15 @@ export const EstudiantesModule: React.FC = () => {
       return true;
     });
   }, [db.estudiantes, selectedBandaId, filterSeccion, filterInstrumento, filterEstado, searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedBandaId, filterSeccion, filterInstrumento, filterEstado, searchTerm]);
+
+  const paginatedList = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return baseList.slice(start, start + PAGE_SIZE);
+  }, [baseList, currentPage]);
   const uniqueInstruments = useMemo(() => {
     const set = new Set(db.estudiantes.map((e) => e.instrumento));
     return Array.from(set);
@@ -92,10 +106,12 @@ export const EstudiantesModule: React.FC = () => {
       observaciones: '',
       estado: 'Activo',
     });
+    setFormError(null);
     setShowModal(true);
   };
   const openEditModal = (est: Estudiante) => {
     setForm({ ...est });
+    setFormError(null);
     setShowModal(true);
   };
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -121,8 +137,45 @@ export const EstudiantesModule: React.FC = () => {
   };
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.nombreCompleto.trim() || !form.numeroIntegrante.trim()) return;
-    saveEstudiante(form);
+    setFormError(null);
+    const code = form.numeroIntegrante.trim();
+    if (!code) {
+      setFormError('El código de integrante es obligatorio.');
+      return;
+    }
+    if (
+      db.estudiantes.some(
+        (est) =>
+          est.id !== form.id &&
+          est.bandaId === form.bandaId &&
+          est.numeroIntegrante.trim().toLowerCase() === code.toLowerCase()
+      )
+    ) {
+      setFormError(`Ya existe un estudiante con el código "${code}" en esta banda.`);
+      return;
+    }
+    const nameCheck = validateFullName(form.nombreCompleto);
+    if (!nameCheck.valid) {
+      setFormError(nameCheck.error || 'Nombre y apellido inválidos.');
+      return;
+    }
+    const cursoCheck = validateDescriptiveText(form.curso, 'Curso / grado', 2, 60);
+    if (!cursoCheck.valid) {
+      setFormError(cursoCheck.error || 'Curso inválido.');
+      return;
+    }
+    const instCheck = validateDescriptiveText(form.instrumento, 'Instrumento', 2, 80);
+    if (!instCheck.valid) {
+      setFormError(instCheck.error || 'Instrumento inválido.');
+      return;
+    }
+    saveEstudiante({
+      ...form,
+      numeroIntegrante: code,
+      nombreCompleto: nameCheck.normalized,
+      curso: cursoCheck.normalized,
+      instrumento: instCheck.normalized,
+    });
     setShowModal(false);
   };
   const handleExportExcel = () => {
@@ -193,32 +246,26 @@ export const EstudiantesModule: React.FC = () => {
     });
   };
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#0A1628] border border-slate-800 rounded-2xl p-6">
+    <div className="space-y-4">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0A1628] border border-slate-800 rounded-2xl px-5 py-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-sky-400">
-            Módulo 5 • Plantilla Estudiantil
-          </span>
-          <h2 className="text-2xl font-extrabold text-white mt-1 flex items-center gap-2.5">
-            <Users className="w-6 h-6 text-sky-400" />
-            Gestión de Estudiantes e Integrantes
+          <h2 className="text-xl font-extrabold text-white flex items-center gap-2.5">
+            <Users className="w-5 h-5 text-sky-400" />
+            Estudiantes ({baseList.length})
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Administra fichas individuales, instrumentos, cursos, secciones y exporta nóminas oficiales en PDF y Excel.
-          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleExportPDF}
-            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition"
+            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition"
           >
             <FileText className="w-4 h-4 text-rose-400" />
             Exportar PDF
           </button>
           <button
             onClick={handleExportExcel}
-            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition"
+            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition"
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
             Exportar Excel
@@ -226,7 +273,7 @@ export const EstudiantesModule: React.FC = () => {
           {currentPermissions.gestionarEstudiantes && (
             <button
               onClick={openCreateModal}
-              className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-sky-500/20 transition"
+              className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition"
             >
               <Plus className="w-4 h-4" />
               Registrar Estudiante
@@ -235,7 +282,7 @@ export const EstudiantesModule: React.FC = () => {
         </div>
       </div>
       {/* Filters & Search Toolbar */}
-      <div className="bg-[#0A1628] border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+      <div className="bg-[#0A1628] border border-slate-800 rounded-2xl p-3.5 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
           <input
@@ -312,110 +359,127 @@ export const EstudiantesModule: React.FC = () => {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-[#060D1A] text-slate-400 border-b border-slate-800 uppercase tracking-wider text-[11px]">
-                  <th className="py-3.5 px-4">Código</th>
-                  <th className="py-3.5 px-4">Estudiante</th>
-                  <th className="py-3.5 px-4">Edad / Curso</th>
-                  <th className="py-3.5 px-4">Instrumento</th>
-                  <th className="py-3.5 px-4">Sección</th>
-                  <th className="py-3.5 px-4">Ingreso</th>
-                  <th className="py-3.5 px-4">Estado</th>
-                  <th className="py-3.5 px-4 text-right">Acciones</th>
+                  <th className="py-3 px-3">Código</th>
+                  <th className="py-3 px-3">Estudiante</th>
+                  <th className="py-3 px-3 hidden md:table-cell">Edad / Curso</th>
+                  <th className="py-3 px-3">Instrumento</th>
+                  <th className="py-3 px-3 hidden sm:table-cell">Sección</th>
+                  <th className="py-3 px-3 hidden lg:table-cell">Ingreso</th>
+                  <th className="py-3 px-3">Estado</th>
+                  <th className="py-3 px-3 text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
-                {baseList.map((est) => {
-                  const initials = est.nombreCompleto
-                    .split(' ')
-                    .map((n) => n[0])
-                    .join('')
-                    .slice(0, 2);
-                  return (
-                    <tr key={est.id} className="hover:bg-slate-900/60 transition">
-                      <td className="py-3 px-4 font-mono font-bold text-sky-400">
-                        {est.numeroIntegrante}
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-3">
-                          {est.fotografia ? (
-                            <img
-                              src={est.fotografia}
-                              alt={est.nombreCompleto}
-                              className="w-9 h-9 rounded-full object-cover border border-sky-400"
-                            />
-                          ) : (
-                            <div
-                              className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-slate-950 text-xs"
+                {paginatedList.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-8 text-center text-slate-400">
+                      No se encontraron estudiantes con los filtros seleccionados.
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedList.map((est) => {
+                    const initials = est.nombreCompleto
+                      .split(' ')
+                      .map((n) => n[0])
+                      .join('')
+                      .slice(0, 2);
+                    return (
+                      <tr key={est.id} className="hover:bg-slate-900/60 transition">
+                        <td className="py-2.5 px-3 font-mono font-bold text-sky-400 whitespace-nowrap">
+                          {est.numeroIntegrante}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="flex items-center gap-2.5">
+                            {est.fotografia ? (
+                              <img
+                                src={est.fotografia}
+                                alt={est.nombreCompleto}
+                                className="w-8 h-8 rounded-full object-cover border border-sky-400 shrink-0"
+                              />
+                            ) : (
+                              <div
+                                className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-slate-950 text-[11px] shrink-0"
+                                style={{ backgroundColor: SECTION_COLORS[est.seccion] }}
+                              >
+                                {initials}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="font-bold text-white truncate">{est.nombreCompleto}</div>
+                              <div className="text-[11px] text-slate-400 md:hidden">
+                                {est.edad} años • {est.curso}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-300 hidden md:table-cell">
+                          <div>{est.edad} años</div>
+                          <div className="text-[11px] text-slate-400">{est.curso}</div>
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-white">{est.instrumento}</td>
+                        <td className="py-2.5 px-3 hidden sm:table-cell">
+                          <span
+                            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap"
+                            style={{
+                              backgroundColor: `${SECTION_COLORS[est.seccion]}20`,
+                              color: SECTION_COLORS[est.seccion],
+                            }}
+                          >
+                            <span
+                              className="w-2 h-2 rounded-full"
                               style={{ backgroundColor: SECTION_COLORS[est.seccion] }}
-                            >
-                              {initials}
+                            />
+                            {est.seccion}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-400 font-mono whitespace-nowrap hidden lg:table-cell">
+                          {est.fechaIngreso}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${
+                              est.estado === 'Activo'
+                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                : 'bg-slate-700/40 text-slate-400 border-slate-600'
+                            }`}
+                          >
+                            {est.estado}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          {currentPermissions.gestionarEstudiantes && (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                onClick={() => openEditModal(est)}
+                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400"
+                                title="Editar Estudiante"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => deleteEstudiante(est.id)}
+                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400"
+                                title="Eliminar Estudiante"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           )}
-                          <div>
-                            <div className="font-bold text-white">{est.nombreCompleto}</div>
-                            <div className="text-[11px] text-slate-400 line-clamp-1">
-                              {est.observaciones || 'Sin observaciones'}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-slate-300">
-                        <div>{est.edad} años</div>
-                        <div className="text-[11px] text-slate-400">{est.curso}</div>
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-white">{est.instrumento}</td>
-                      <td className="py-3 px-4">
-                        <span
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
-                          style={{
-                            backgroundColor: `${SECTION_COLORS[est.seccion]}20`,
-                            color: SECTION_COLORS[est.seccion],
-                          }}
-                        >
-                          <span
-                            className="w-2 h-2 rounded-full"
-                            style={{ backgroundColor: SECTION_COLORS[est.seccion] }}
-                          />
-                          {est.seccion}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-400 font-mono">{est.fechaIngreso}</td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                            est.estado === 'Activo'
-                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                              : 'bg-slate-700/40 text-slate-400 border-slate-600'
-                          }`}
-                        >
-                          {est.estado}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        {currentPermissions.gestionarEstudiantes && (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              onClick={() => openEditModal(est)}
-                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400"
-                              title="Editar Estudiante"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => deleteEstudiante(est.id)}
-                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400"
-                              title="Eliminar Estudiante"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
+          <PaginationControls
+            currentPage={currentPage}
+            totalItems={baseList.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="estudiantes"
+          />
         </div>
       ) : (
         /* View Mode: Grouped by Sections */
@@ -499,6 +563,11 @@ export const EstudiantesModule: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              {formError && (
+                <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 font-medium">
+                  {formError}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block font-bold text-slate-300 mb-1">

@@ -1,6 +1,6 @@
 import { prisma } from '../config/prisma.js';
 import { recordActivity } from '../utils/audit.js';
-import { badRequest, notFound } from '../utils/errors.js';
+import { conflict, badRequest, notFound } from '../utils/errors.js';
 import { instrumentStatusFromDb, instrumentStatusToDb, toIsoDateOnly } from '../utils/mappers.js';
 
 function mapInstrument(i: {
@@ -9,9 +9,12 @@ function mapInstrument(i: {
   nombre: string;
   tipo: string;
   marca: string;
-  modelo: string;
-  numeroSerie: string;
+  modelo: string | null;
+  numeroSerie: string | null;
   estado: keyof typeof instrumentStatusFromDb;
+  cantidad: number;
+  ubicacion: string;
+  fechaAdquisicion: Date | null;
   responsableEstudianteId: string | null;
   responsableNombre: string;
   fechaAsignacion: Date | null;
@@ -23,9 +26,12 @@ function mapInstrument(i: {
     nombre: i.nombre,
     tipo: i.tipo,
     marca: i.marca,
-    modelo: i.modelo,
-    numeroSerie: i.numeroSerie,
+    modelo: i.modelo ?? '',
+    numeroSerie: i.numeroSerie ?? '',
     estado: instrumentStatusFromDb[i.estado],
+    cantidad: i.cantidad,
+    ubicacion: i.ubicacion,
+    fechaAdquisicion: toIsoDateOnly(i.fechaAdquisicion),
     responsableId: i.responsableEstudianteId ?? '',
     responsableNombre: i.responsableNombre,
     fechaAsignacion: toIsoDateOnly(i.fechaAsignacion),
@@ -43,14 +49,14 @@ function mapLoan(l: {
   estadoEntrega: string;
   estadoDevolucion: string | null;
   observaciones: string;
-  instrumento: { nombre: string; numeroSerie: string };
+  instrumento: { nombre: string; numeroSerie: string | null };
   estudiante: { nombreCompleto: string };
 }) {
   return {
     id: l.id,
     instrumentoId: l.instrumentoId,
     instrumentoNombre: l.instrumento.nombre,
-    numeroSerie: l.instrumento.numeroSerie,
+    numeroSerie: l.instrumento.numeroSerie ?? 'S/N',
     estudianteId: l.estudianteId,
     estudianteNombre: l.estudiante.nombreCompleto,
     fechaAsignacion: toIsoDateOnly(l.fechaAsignacion),
@@ -88,9 +94,12 @@ export async function createInstrument(
     nombre: string;
     tipo: string;
     marca: string;
-    modelo: string;
-    numeroSerie: string;
+    modelo: string | null;
+    numeroSerie: string | null;
     estado: string;
+    cantidad?: number;
+    ubicacion?: string;
+    fechaAdquisicion?: string | null;
     responsableId: string;
     responsableNombre: string;
     fechaAsignacion: string;
@@ -98,6 +107,11 @@ export async function createInstrument(
   },
   actor: { id: string; nombre: string }
 ) {
+  if (data.numeroSerie) {
+    const dup = await prisma.instrument.findUnique({ where: { numeroSerie: data.numeroSerie } });
+    if (dup) throw conflict('Ya existe un instrumento registrado con ese número de serie.');
+  }
+
   const result = await prisma.$transaction(async (tx) => {
     const responsableEstudianteId = data.responsableId || null;
     let responsableNombre = data.responsableNombre || 'En Almacén Central';
@@ -113,9 +127,12 @@ export async function createInstrument(
         nombre: data.nombre,
         tipo: data.tipo,
         marca: data.marca,
-        modelo: data.modelo,
-        numeroSerie: data.numeroSerie,
+        modelo: data.modelo ?? null,
+        numeroSerie: data.numeroSerie ?? null,
         estado: instrumentStatusToDb[data.estado] ?? 'Disponible',
+        cantidad: data.cantidad ?? 1,
+        ubicacion: data.ubicacion || 'Almacén Central',
+        fechaAdquisicion: data.fechaAdquisicion ? new Date(data.fechaAdquisicion) : null,
         responsableEstudianteId,
         responsableNombre,
         fechaAsignacion: data.fechaAsignacion ? new Date(data.fechaAsignacion) : null,
@@ -158,9 +175,12 @@ export async function updateInstrument(
     nombre: string;
     tipo: string;
     marca: string;
-    modelo: string;
-    numeroSerie: string;
+    modelo: string | null;
+    numeroSerie: string | null;
     estado: string;
+    cantidad?: number;
+    ubicacion?: string;
+    fechaAdquisicion?: string | null;
     responsableId: string;
     responsableNombre: string;
     fechaAsignacion: string;
@@ -170,6 +190,13 @@ export async function updateInstrument(
 ) {
   const existing = await prisma.instrument.findUnique({ where: { id } });
   if (!existing) throw notFound('Instrumento no encontrado.');
+
+  if (data.numeroSerie) {
+    const dup = await prisma.instrument.findFirst({
+      where: { numeroSerie: data.numeroSerie, NOT: { id } },
+    });
+    if (dup) throw conflict('Ya existe otro instrumento con ese número de serie.');
+  }
 
   const result = await prisma.$transaction(async (tx) => {
     const responsableEstudianteId = data.responsableId || null;
@@ -188,9 +215,14 @@ export async function updateInstrument(
         nombre: data.nombre,
         tipo: data.tipo,
         marca: data.marca,
-        modelo: data.modelo,
-        numeroSerie: data.numeroSerie,
+        modelo: data.modelo ?? null,
+        numeroSerie: data.numeroSerie ?? null,
         estado: nextStatus,
+        ...(data.cantidad !== undefined ? { cantidad: data.cantidad } : {}),
+        ...(data.ubicacion !== undefined ? { ubicacion: data.ubicacion || 'Almacén Central' } : {}),
+        ...(data.fechaAdquisicion !== undefined
+          ? { fechaAdquisicion: data.fechaAdquisicion ? new Date(data.fechaAdquisicion) : null }
+          : {}),
         responsableEstudianteId,
         responsableNombre,
         fechaAsignacion: data.fechaAsignacion ? new Date(data.fechaAsignacion) : null,

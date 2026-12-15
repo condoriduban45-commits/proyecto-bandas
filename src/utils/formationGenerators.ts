@@ -420,69 +420,270 @@ export interface PuntoNormalizado {
   y: number; // 0..100
 }
 
-/**
- * Extrae N puntos distribuidos sobre la silueta de una imagen (foto, escudo,
- * dibujo a mano, logotipo…). Usa muestreo "farthest point" para repartir a los
- * integrantes de forma uniforme sobre la forma detectada.
- *
- * @param data  Datos RGBA del canvas (ImageData.data)
- * @param width Ancho en píxeles
- * @param height Alto en píxeles
- * @param count Número de integrantes
- * @param opts  Umbral de luminancia, inversión (silueta oscura sobre fondo claro) y margen
- */
-export function extractFormationFromImageData(
+export interface ImageScanResult {
+  points: PuntoNormalizado[];
+  qualityOk: boolean;
+  qualityWarning: string | null;
+  detectedInvert: boolean;
+  suggestedThreshold: number;
+}
+
+/** Calcula el umbral óptimo de Otsu (0..255) y rango dinámico de luminancia. */
+function computeOtsuAndContrast(
   data: Uint8ClampedArray,
   width: number,
   height: number,
-  count: number,
-  opts: { threshold?: number; invert?: boolean; margin?: number } = {}
-): PuntoNormalizado[] {
-  const threshold = opts.threshold ?? 128;
-  const invert = opts.invert ?? false;
-  const margin = opts.margin ?? 8;
-  const step = Math.max(1, Math.floor(Math.sqrt((width * height) / 40000)));
-  const candidates: Array<{ x: number; y: number }> = [];
+  step: number
+): { otsu: number; p5: number; p95: number; transparentRatio: number; borderLum: number } {
+  const hist = new Array<number>(256).fill(0);
+  let total = 0;
+  let transparentCount = 0;
+  let borderSum = 0;
+  let borderCount = 0;
+
   for (let y = 0; y < height; y += step) {
     for (let x = 0; x < width; x += step) {
       const i = (y * width + x) * 4;
       const alpha = data[i + 3];
-      if (alpha < 30) continue;
-      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      const isInk = invert ? lum > threshold : lum < threshold;
-      if (isInk) candidates.push({ x, y });
+      if (alpha < 128) {
+        transparentCount++;
+        continue;
+      }
+      const lum = Math.max(
+        0,
+        Math.min(255, Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]))
+      );
+      hist[lum]++;
+      total++;
+      if (x <= step * 2 || y <= step * 2 || x >= width - step * 2 - 1 || y >= height - step * 2 - 1) {
+        borderSum += lum;
+        borderCount++;
+      }
     }
   }
-  if (candidates.length === 0 || count <= 0) return [];
-  // Normalizar candidatos a 0..100 con margen
-  const xs = candidates.map((c) => c.x);
-  const ys = candidates.map((c) => c.y);
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minY = Math.min(...ys);
-  const maxY = Math.max(...ys);
+
+  const samples = total + transparentCount;
+  const transparentRatio = samples > 0 ? transparentCount / samples : 0;
+  const borderLum = borderCount > 0 ? borderSum / borderCount : 240;
+
+  if (total === 0) {
+    return { otsu: 128, p5: 0, p95: 0, transparentRatio, borderLum };
+  }
+
+  let acc = 0;
+  let p5 = 0;
+  let p95 = 255;
+  let gotP5 = false;
+  let sumAll = 0;
+  for (let b = 0; b < 256; b++) {
+    acc += hist[b];
+    sumAll += b * hist[b];
+    if (!gotP5 && acc >= total * 0.05) {
+      p5 = b;
+      gotP5 = true;
+    }
+    if (acc >= total * 0.95) {
+      p95 = b;
+      break;
+    }
+  }
+  for (let b = p95 + 1; b < 256; b++) sumAll += b * hist[b];
+
+  let sumB = 0;
+  let wB = 0;
+  let maxVar = -1;
+  let otsu = 128;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t];
+    if (wB === 0) continue;
+    const wF = total - wB;
+    if (wF === 0) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB;
+    const mF = (sumAll - sumB) / wF;
+    const between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > maxVar) {
+      maxVar = between;
+      otsu = t;
+    }
+  }
+
+  return { otsu, p5, p95, transparentRatio, borderLum };
+}
+
+/**
+ * Analiza una imagen PNG/JPG, aísla la figura principal del fondo, elimina ruido
+ * aislado, extrae contornos reales preservando proporciones y distribuye N puntos.
+ */
+export function analyzeAndExtractImageFormation(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  count: number,
+  opts: { threshold?: number; invert?: boolean; margin?: number; autoDetect?: boolean } = {}
+): ImageScanResult {
+  const margin = opts.margin ?? 8;
+  if (width < 4 || height < 4 || count <= 0) {
+    return {
+      points: [],
+      qualityOk: false,
+      qualityWarning: 'La imagen es demasiado pequeña o no hay integrantes para ubicar.',
+      detectedInvert: false,
+      suggestedThreshold: 128,
+    };
+  }
+
+  const maxGrid = 220;
+  const step = Math.max(1, Math.floor(Math.max(width, height) / maxGrid));
+  const stats = computeOtsuAndContrast(data, width, height, step);
+  const useAlpha = stats.transparentRatio >= 0.08 && stats.transparentRatio <= 0.97;
+  const detectedInvert = stats.borderLum < 128;
+  const invert = opts.autoDetect ? detectedInvert : (opts.invert ?? detectedInvert);
+  const threshold = opts.autoDetect ? stats.otsu : (opts.threshold ?? stats.otsu);
+
+  const gw = Math.ceil(width / step);
+  const gh = Math.ceil(height / step);
+  const rawMask = new Uint8Array(gw * gh);
+
+  for (let gy = 0; gy < gh; gy++) {
+    const y = Math.min(height - 1, gy * step);
+    for (let gx = 0; gx < gw; gx++) {
+      const x = Math.min(width - 1, gx * step);
+      const i = (y * width + x) * 4;
+      const alpha = data[i + 3];
+      if (useAlpha) {
+        if (alpha >= 128) rawMask[gy * gw + gx] = 1;
+      } else {
+        if (alpha < 40) continue;
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        if (invert ? lum > threshold : lum < threshold) {
+          rawMask[gy * gw + gx] = 1;
+        }
+      }
+    }
+  }
+
+  // Filtrado de ruido (morfología 3x3: descarta píxeles aislados o artefactos JPG)
+  const cleanMask = new Uint8Array(gw * gh);
+  let cleanCount = 0;
+  for (let gy = 0; gy < gh; gy++) {
+    for (let gx = 0; gx < gw; gx++) {
+      const idx = gy * gw + gx;
+      if (!rawMask[idx]) continue;
+      // Ignorar borde exterior de 1px si hay marco de recorte
+      if (gx === 0 || gy === 0 || gx === gw - 1 || gy === gh - 1) continue;
+      let neighbors = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          if (rawMask[(gy + dy) * gw + (gx + dx)]) neighbors++;
+        }
+      }
+      if (neighbors >= 2) {
+        cleanMask[idx] = 1;
+        cleanCount++;
+      }
+    }
+  }
+
+  // Si un trazo muy fino perdió puntos por filtro estricto, usar rawMask interior
+  const activeMask = cleanCount >= Math.max(8, count) ? cleanMask : rawMask;
+
+  const contourPts: Array<{ x: number; y: number }> = [];
+  const allPts: Array<{ x: number; y: number }> = [];
+  for (let gy = 1; gy < gh - 1; gy++) {
+    for (let gx = 1; gx < gw - 1; gx++) {
+      const idx = gy * gw + gx;
+      if (!activeMask[idx]) continue;
+      const pt = { x: gx * step, y: gy * step };
+      allPts.push(pt);
+      const isEdge =
+        !activeMask[(gy - 1) * gw + gx] ||
+        !activeMask[(gy + 1) * gw + gx] ||
+        !activeMask[gy * gw + (gx - 1)] ||
+        !activeMask[gy * gw + (gx + 1)];
+      if (isEdge) contourPts.push(pt);
+    }
+  }
+
+  const contrastRange = stats.p95 - stats.p5;
+  const fillRatio = allPts.length / Math.max(1, gw * gh);
+
+  if (!useAlpha && contrastRange < 26) {
+    return {
+      points: [],
+      qualityOk: false,
+      qualityWarning:
+        'La imagen tiene muy poco contraste entre la figura y el fondo. Usa una silueta nítida (negro sobre blanco o PNG transparente) para obtener mejores resultados.',
+      detectedInvert,
+      suggestedThreshold: stats.otsu,
+    };
+  }
+
+  if (allPts.length < Math.max(4, Math.floor(count * 0.4))) {
+    return {
+      points: [],
+      qualityOk: false,
+      qualityWarning:
+        'No se detectó una figura definida. Prueba invertir la detección (fondo claro/oscuro) o ajustar el umbral manualmente.',
+      detectedInvert,
+      suggestedThreshold: stats.otsu,
+    };
+  }
+
+  if (fillRatio > 0.88) {
+    return {
+      points: [],
+      qualityOk: false,
+      qualityWarning:
+        'El área detectada cubre casi todo el lienzo. Invierte el modo claro/oscuro o ajusta el umbral para aislar solo la figura.',
+      detectedInvert,
+      suggestedThreshold: stats.otsu,
+    };
+  }
+
+  // Priorizar contornos cuando hay suficientes puntos de borde (siluetas y logos)
+  const candidates =
+    contourPts.length >= Math.max(12, Math.round(count * 1.35)) ? contourPts : allPts;
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const c of candidates) {
+    if (c.x < minX) minX = c.x;
+    if (c.x > maxX) maxX = c.x;
+    if (c.y < minY) minY = c.y;
+    if (c.y > maxY) maxY = c.y;
+  }
+
+  // Preservar proporción original (fit-inside centrado en 50,50)
   const spanX = Math.max(1, maxX - minX);
   const spanY = Math.max(1, maxY - minY);
+  const maxSpan = Math.max(spanX, spanY);
+  const usable = 100 - margin * 2;
+  const offsetX = margin + (usable - (spanX / maxSpan) * usable) / 2;
+  const offsetY = margin + (usable - (spanY / maxSpan) * usable) / 2;
+
   const norm = candidates.map((c) => ({
-    x: margin + ((c.x - minX) / spanX) * (100 - margin * 2),
-    y: margin + ((c.y - minY) / spanY) * (100 - margin * 2),
+    x: offsetX + ((c.x - minX) / maxSpan) * usable,
+    y: offsetY + ((c.y - minY) / maxSpan) * usable,
   }));
-  // Farthest point sampling: elige puntos separados que cubran toda la forma
+
+  // Farthest point sampling: distribución uniforme sobre el contorno/figura
   const chosen: PuntoNormalizado[] = [];
-  // Semilla: el punto más cercano al centroide desplazado (evita siempre la esquina)
   let seedIdx = 0;
-  let bestScore = Infinity;
-  const cx = 50;
-  const cy = 50;
-  norm.forEach((p, i) => {
-    const d = Math.hypot(p.x - cx, p.y - cy);
-    if (d < bestScore) {
-      bestScore = d;
+  let bestDistToCenter = Infinity;
+  for (let i = 0; i < norm.length; i++) {
+    const d = Math.hypot(norm[i].x - 50, norm[i].y - 50);
+    if (d < bestDistToCenter) {
+      bestDistToCenter = d;
       seedIdx = i;
     }
-  });
+  }
   chosen.push(norm[seedIdx]);
-  const dist = new Array(norm.length).fill(Infinity);
+  const dist = new Array<number>(norm.length).fill(Infinity);
+
   while (chosen.length < Math.min(count, norm.length)) {
     const last = chosen[chosen.length - 1];
     let farIdx = 0;
@@ -497,44 +698,55 @@ export function extractFormationFromImageData(
     }
     chosen.push(norm[farIdx]);
   }
-  return chosen
+
+  const points = chosen
     .map((p) => ({ x: Number(p.x.toFixed(2)), y: Number(p.y.toFixed(2)) }))
-    .sort((a, b) => (Math.abs(a.y - b.y) > 6 ? a.y - b.y : a.x - b.x));
+    .sort((a, b) => (Math.abs(a.y - b.y) > 5 ? a.y - b.y : a.x - b.x));
+
+  return {
+    points,
+    qualityOk: true,
+    qualityWarning: null,
+    detectedInvert,
+    suggestedThreshold: stats.otsu,
+  };
 }
 
-/**
- * Distribuye N integrantes a lo largo de una secuencia de puntos dibujada a mano
- * (se recorre el camino por cercanía y se reparten por longitud de arco).
- */
-export function distributeAlongCustomPoints(
-  points: PuntoNormalizado[],
-  count: number
+/** Wrapper compatible para extracción directa de puntos desde ImageData. */
+export function extractFormationFromImageData(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  count: number,
+  opts: { threshold?: number; invert?: boolean; margin?: number } = {}
 ): PuntoNormalizado[] {
-  if (points.length === 0 || count <= 0) return [];
-  if (points.length === 1) return Array.from({ length: count }, () => ({ ...points[0] }));
-  // Ordenar por camino más cercano (nearest neighbour) empezando por el primero
-  const remaining = [...points.slice(1)];
-  const path = [points[0]];
-  while (remaining.length) {
-    const last = path[path.length - 1];
-    let bestIdx = 0;
-    let bestDist = Infinity;
-    remaining.forEach((p, i) => {
-      const d = Math.hypot(p.x - last.x, p.y - last.y);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
-      }
-    });
-    path.push(remaining.splice(bestIdx, 1)[0]);
+  return analyzeAndExtractImageFormation(data, width, height, count, opts).points;
+}
+
+/** Remuestrea un trazo secuencial por longitud de arco sin desordenar su recorrido. */
+function resampleSingleStroke(
+  rawStroke: PuntoNormalizado[],
+  count: number,
+  closed = false
+): PuntoNormalizado[] {
+  if (rawStroke.length === 0 || count <= 0) return [];
+  if (rawStroke.length === 1 || count === 1) {
+    return Array.from({ length: count }, () => ({ ...rawStroke[0] }));
   }
+  const path =
+    closed && rawStroke.length >= 3 ? [...rawStroke, rawStroke[0]] : [...rawStroke];
   const segLen = path.map((p, i) =>
     i === 0 ? 0 : Math.hypot(p.x - path[i - 1].x, p.y - path[i - 1].y)
   );
-  const total = segLen.reduce((a, b) => a + b, 0) || 1;
+  const total = segLen.reduce((a, b) => a + b, 0);
+  if (total < 0.001) {
+    return Array.from({ length: count }, () => ({ ...rawStroke[0] }));
+  }
+
   const out: PuntoNormalizado[] = [];
+  const divisor = closed ? count : Math.max(1, count - 1);
   for (let i = 0; i < count; i++) {
-    const target = count === 1 ? 0 : (i / (count - 1)) * total;
+    const target = (i / divisor) * total;
     let acc = 0;
     let placed = path[path.length - 1];
     for (let s = 1; s < path.length; s++) {
@@ -551,6 +763,66 @@ export function distributeAlongCustomPoints(
     out.push({ x: Number(placed.x.toFixed(2)), y: Number(placed.y.toFixed(2)) });
   }
   return out;
+}
+
+/**
+ * Distribuye N integrantes proporcionalmente sobre uno o varios trazos dibujados
+ * a mano (lápiz continuo), manteniendo proporciones y evitando amontonamientos.
+ */
+export function distributeAlongStrokes(
+  strokes: PuntoNormalizado[][],
+  count: number,
+  opts: { closeLast?: boolean } = {}
+): PuntoNormalizado[] {
+  const valid = strokes.filter((s) => s.length >= 1);
+  if (valid.length === 0 || count <= 0) return [];
+  if (valid.length === 1) {
+    return resampleSingleStroke(valid[0], count, Boolean(opts.closeLast));
+  }
+
+  const lengths = valid.map((s, idx) => {
+    const isClosed = Boolean(opts.closeLast) && idx === valid.length - 1 && s.length >= 3;
+    const pts = isClosed ? [...s, s[0]] : s;
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) {
+      len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    }
+    return Math.max(1, len);
+  });
+  const totalLen = lengths.reduce((a, b) => a + b, 0);
+
+  const allocs = lengths.map((len) => Math.max(1, Math.floor((len / totalLen) * count)));
+  let assigned = allocs.reduce((a, b) => a + b, 0);
+  while (assigned > count) {
+    const maxIdx = allocs.indexOf(Math.max(...allocs));
+    if (allocs[maxIdx] > 1) {
+      allocs[maxIdx]--;
+      assigned--;
+    } else break;
+  }
+  let idxCursor = 0;
+  while (assigned < count) {
+    allocs[idxCursor % allocs.length]++;
+    assigned++;
+    idxCursor++;
+  }
+
+  const out: PuntoNormalizado[] = [];
+  valid.forEach((stroke, idx) => {
+    const isClosed = Boolean(opts.closeLast) && idx === valid.length - 1 && stroke.length >= 3;
+    out.push(...resampleSingleStroke(stroke, allocs[idx], isClosed));
+  });
+  return out.slice(0, count);
+}
+
+/**
+ * Distribuye N integrantes a lo largo de una secuencia de puntos dibujada a mano.
+ */
+export function distributeAlongCustomPoints(
+  points: PuntoNormalizado[],
+  count: number
+): PuntoNormalizado[] {
+  return resampleSingleStroke(points, count, false);
 }
 
 /** Aplica una lista de puntos normalizados a las posiciones actuales. */

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
 import { Banda, EstadoBanda } from '../types';
+import { validateDescriptiveText, validateFullName } from '../utils/validationRules';
 const LOGO_EMOJIS = ['🎺', '🥁', '🎷', '🎼', '🎶', '🥁🎺🎵', '📯', '⚡', '🎯', '🏅'];
 export const BandasModule: React.FC = () => {
   const {
@@ -27,6 +28,7 @@ export const BandasModule: React.FC = () => {
     setActiveModule,
   } = useApp();
   const [showModal, setShowModal] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [detailBanda, setDetailBanda] = useState<Banda | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [form, setForm] = useState<Omit<Banda, 'id'> & { id?: string }>({
@@ -54,16 +56,44 @@ export const BandasModule: React.FC = () => {
       estado: 'Activa',
       colorDistintivo: '#38BDF8',
     });
+    setFormError(null);
     setShowModal(true);
   };
   const openEditModal = (b: Banda) => {
     setForm({ ...b });
+    setFormError(null);
     setShowModal(true);
   };
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.nombre.trim() || !form.institucion.trim()) return;
-    saveBanda(form);
+    setFormError(null);
+    const bandName = validateDescriptiveText(form.nombre, 'Nombre de la banda', 2, 150);
+    if (!bandName.valid) {
+      setFormError(bandName.error || 'Nombre de banda inválido.');
+      return;
+    }
+    const instName = validateDescriptiveText(form.institucion, 'Institución educativa', 2, 180);
+    if (!instName.valid) {
+      setFormError(instName.error || 'Institución inválida.');
+      return;
+    }
+    const locName = validateDescriptiveText(form.ubicacion, 'Ubicación', 2, 150);
+    if (!locName.valid) {
+      setFormError(locName.error || 'Ubicación inválida.');
+      return;
+    }
+    const respName = validateFullName(form.instructorResponsable);
+    if (!respName.valid) {
+      setFormError(respName.error || 'Instructor responsable debe incluir nombre y apellido válidos.');
+      return;
+    }
+    saveBanda({
+      ...form,
+      nombre: bandName.normalized,
+      institucion: instName.normalized,
+      ubicacion: locName.normalized,
+      instructorResponsable: respName.normalized,
+    });
     setShowModal(false);
   };
   const statusBadgeColor = (estado: EstadoBanda) => {
@@ -79,25 +109,19 @@ export const BandasModule: React.FC = () => {
     }
   };
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#0A1628] border border-slate-800 rounded-2xl p-6">
+    <div className="space-y-4">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0A1628] border border-slate-800 rounded-2xl px-5 py-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-sky-400">
-            Módulo 4 • Administración Institucional
-          </span>
-          <h2 className="text-2xl font-extrabold text-white mt-1 flex items-center gap-2.5">
-            <Flag className="w-6 h-6 text-sky-400" />
-            Gestión de Bandas Estudiantiles
+          <h2 className="text-xl font-extrabold text-white flex items-center gap-2.5">
+            <Flag className="w-5 h-5 text-sky-400" />
+            Gestión de Bandas ({db.bandas.length})
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Administra diferentes agrupaciones, instituciones educativas, instructores responsables y plantilla de integrantes.
-          </p>
         </div>
         {currentPermissions.crearBandas && (
           <button
             onClick={openCreateModal}
-            className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm flex items-center gap-2 shadow-lg shadow-sky-500/20 transition self-start sm:self-auto"
+            className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
             Registrar Nueva Banda
@@ -105,7 +129,7 @@ export const BandasModule: React.FC = () => {
         )}
       </div>
       {/* Band Cards Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {db.bandas.map((banda) => {
           const countIntegrantes = db.estudiantes.filter((e) => e.bandaId === banda.id).length;
           const countInstrumentos = db.instrumentos.filter((i) => i.bandaId === banda.id).length;
@@ -114,7 +138,7 @@ export const BandasModule: React.FC = () => {
           return (
             <div
               key={banda.id}
-              className={`rounded-2xl bg-[#0A1628] border transition flex flex-col justify-between p-6 ${
+              className={`rounded-2xl bg-[#0A1628] border transition flex flex-col justify-between p-4 sm:p-5 ${
                 isSelected
                   ? 'border-sky-400 shadow-lg shadow-sky-500/15'
                   : 'border-slate-800 hover:border-slate-700'
@@ -241,6 +265,11 @@ export const BandasModule: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              {formError && (
+                <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 font-medium">
+                  {formError}
+                </div>
+              )}
               <div>
                 <label className="block font-bold text-slate-300 mb-1">
                   Logotipo / Emblema Oficial

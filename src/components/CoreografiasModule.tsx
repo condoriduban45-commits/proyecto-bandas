@@ -41,6 +41,8 @@ import {
   Wand2,
   Link2,
   CircleStop,
+  Undo2,
+  AlertTriangle,
 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
 import {
@@ -53,11 +55,11 @@ import {
   TipoTrayectoria,
 } from '../types';
 import {
+  analyzeAndExtractImageFormation,
   applyFormationToPositions,
   applyPointsToPositions,
   calculateMovementMetrics,
-  distributeAlongCustomPoints,
-  extractFormationFromImageData,
+  distributeAlongStrokes,
   formatFieldCoordinate,
   interpolatePosition,
   PuntoNormalizado,
@@ -187,8 +189,13 @@ export const CoreografiasModule: React.FC = () => {
   const [imageThreshold, setImageThreshold] = useState<number>(128);
   const [imageInvert, setImageInvert] = useState<boolean>(false);
   const [imagePoints, setImagePoints] = useState<PuntoNormalizado[]>([]);
-  const [customPoints, setCustomPoints] = useState<PuntoNormalizado[]>([]);
-  const [customBrush, setCustomBrush] = useState<boolean>(true);
+  const [imageQualityWarning, setImageQualityWarning] = useState<string | null>(null);
+  const [imageTargetCount, setImageTargetCount] = useState<number>(12);
+  const [customStrokes, setCustomStrokes] = useState<PuntoNormalizado[][]>([]);
+  const [activeStroke, setActiveStroke] = useState<PuntoNormalizado[] | null>(null);
+  const [closeCustomPath, setCloseCustomPath] = useState<boolean>(false);
+  const [customTargetCount, setCustomTargetCount] = useState<number>(12);
+  const isDrawingCustomRef = useRef<boolean>(false);
   const [musicSync, setMusicSync] = useState<boolean>(true);
   const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
   const [countsPerScene, setCountsPerScene] = useState<number>(8);
@@ -374,13 +381,22 @@ export const CoreografiasModule: React.FC = () => {
     data: ImageData,
     threshold: number,
     invert: boolean,
-    count: number
-  ): PuntoNormalizado[] =>
-    extractFormationFromImageData(data.data, data.width, data.height, count, {
+    count: number,
+    autoDetect = false
+  ): PuntoNormalizado[] => {
+    const res = analyzeAndExtractImageFormation(data.data, data.width, data.height, count, {
       threshold,
       invert,
       margin: 8,
+      autoDetect,
     });
+    if (autoDetect) {
+      setImageThreshold(res.suggestedThreshold);
+      setImageInvert(res.detectedInvert);
+    }
+    setImageQualityWarning(res.qualityWarning);
+    return res.points;
+  };
 
   const handleImageFile = (file: File) => {
     const url = URL.createObjectURL(file);
@@ -399,59 +415,70 @@ export const CoreografiasModule: React.FC = () => {
       ctx.drawImage(img, 0, 0, w, h);
       const data = ctx.getImageData(0, 0, w, h);
       setImageData(data);
+      const count = Math.max(1, Math.min(currentScene.posiciones.length, imageTargetCount || currentScene.posiciones.length));
+      setImageTargetCount(count);
       const pts = handleProcesarImagen(
         data,
         imageThreshold,
         imageInvert,
-        currentScene.posiciones.length
+        count,
+        true
       );
       setImagePoints(pts);
       if (pts.length === 0) {
-        notify('No se detectó ninguna forma en la imagen. Ajusta el umbral o invierte los colores.', 'alerta');
+        notify('No se detectó una figura clara. Revisa la advertencia de contraste o ajusta el umbral.', 'alerta');
       }
     };
-    img.onerror = () => notify('No se pudo leer la imagen seleccionada.', 'alerta');
+    img.onerror = () => notify('No se pudo leer la imagen seleccionada (usa PNG o JPG válido).', 'alerta');
     img.src = url;
   };
 
   const handleAplicarImagen = () => {
     if (imagePoints.length === 0) {
-      notify('Primero sube una imagen y ajusta el umbral para detectar la forma.', 'alerta');
+      notify('Primero sube una imagen y verifica la vista previa antes de aplicar.', 'alerta');
       return;
     }
-    const targetIds =
+    const baseTargets =
       selectedSectionFilter === 'todas'
-        ? undefined
+        ? currentScene.posiciones.map((p) => p.integranteId)
         : currentScene.posiciones
             .filter((p) => p.seccion === selectedSectionFilter)
             .map((p) => p.integranteId);
+    const targetIds = baseTargets.slice(0, imagePoints.length);
     const nuevas = applyPointsToPositions(currentScene.posiciones, imagePoints, targetIds);
     aplicarPosiciones(
       nuevas,
       'personalizada',
-      `Formación aplicada desde imagen: ${imagePoints.length} puntos distribuidos sobre la figura detectada.`
+      `Formación aplicada desde imagen: ${imagePoints.length} integrantes sobre los contornos detectados.`
     );
     setShowImageModal(false);
   };
 
+  const customPreviewPoints = useMemo(() => {
+    const strokes = activeStroke && activeStroke.length > 0 ? [...customStrokes, activeStroke] : customStrokes;
+    const targetCount = Math.max(1, Math.min(currentScene.posiciones.length, customTargetCount));
+    return distributeAlongStrokes(strokes, targetCount, { closeLast: closeCustomPath });
+  }, [customStrokes, activeStroke, customTargetCount, closeCustomPath, currentScene.posiciones.length]);
+
   const handleAplicarPuntosLibres = () => {
-    if (customPoints.length < 2) {
-      notify('Marca al menos 2 puntos sobre el lienzo para dibujar la trayectoria de la forma.', 'alerta');
+    if (customStrokes.length === 0 || customStrokes.every((s) => s.length < 2)) {
+      notify('Dibuja al menos un trazo continuo sobre el lienzo para formar la figura.', 'alerta');
       return;
     }
-    const targetIds =
+    const baseTargets =
       selectedSectionFilter === 'todas'
-        ? undefined
+        ? currentScene.posiciones.map((p) => p.integranteId)
         : currentScene.posiciones
             .filter((p) => p.seccion === selectedSectionFilter)
             .map((p) => p.integranteId);
-    const count = targetIds ? targetIds.length : currentScene.posiciones.length;
-    const pts = distributeAlongCustomPoints(customPoints, count);
+    const count = Math.max(1, Math.min(baseTargets.length, customTargetCount));
+    const targetIds = baseTargets.slice(0, count);
+    const pts = distributeAlongStrokes(customStrokes, count, { closeLast: closeCustomPath });
     const nuevas = applyPointsToPositions(currentScene.posiciones, pts, targetIds);
     aplicarPosiciones(
       nuevas,
       'personalizada',
-      `Formación libre aplicada con ${customPoints.length} puntos de referencia.`
+      `Formación dibujada aplicada (${count} integrantes en ${customStrokes.length} trazo(s)).`
     );
     setShowCustomFormModal(false);
   };
@@ -878,37 +905,37 @@ export const CoreografiasModule: React.FC = () => {
   const activeBandaName =
     db.bandas.find((b) => b.id === workingCor.bandaId)?.nombre || 'Banda Principal';
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 overflow-x-hidden min-w-0">
       {/* Top Studio Header & Project Controls */}
-      <div className="bg-[#0A1628] border border-sky-500/30 rounded-2xl p-5 shadow-xl">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="flex items-start sm:items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center text-slate-950 shadow-lg shadow-sky-500/25 shrink-0">
-              <Compass className="w-6 h-6 text-white" />
+      <div className="bg-[#0A1628] border border-sky-500/30 rounded-2xl p-3.5 sm:p-4 shadow-xl min-w-0">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 min-w-0">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center text-slate-950 shadow-lg shadow-sky-500/25 shrink-0">
+              <Compass className="w-5 h-5 text-white" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-sky-400">
-                  Módulo 8 (Prioridad Principal) • Estudio Profesional de Coreografías y Drill
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-400 truncate">
+                  Estudio de Coreografías
                 </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  8-to-5 Engine Activo
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                  8-to-5 Activo
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-3 mt-1">
+              <div className="flex flex-wrap items-center gap-2 mt-1 min-w-0">
                 <select
                   value={selectedCorId}
                   onChange={(e) => handleSelectCoreografia(e.target.value)}
-                  className="bg-[#060D1A] border border-slate-700 hover:border-sky-400 rounded-xl px-3.5 py-1.5 text-sm font-extrabold text-white focus:outline-none"
+                  className="w-full sm:w-auto max-w-full min-w-0 truncate bg-[#060D1A] border border-slate-700 hover:border-sky-400 rounded-xl px-3 py-1.5 text-sm font-extrabold text-white focus:outline-none"
                 >
                   {db.coreografias.map((c) => (
                     <option key={c.id} value={c.id}>
-                      📋 {c.nombre}
+                      {c.nombre}
                     </option>
                   ))}
                 </select>
                 <span className="text-xs text-slate-400">
-                  {workingCor.escenas.length} escenas • {currentScene.posiciones.length} integrantes en campo
+                  {workingCor.escenas.length} escenas • {currentScene.posiciones.length} integrantes
                 </span>
               </div>
             </div>
@@ -1015,8 +1042,8 @@ export const CoreografiasModule: React.FC = () => {
         <div className="mt-4 pt-4 border-t border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-xs">
           {/* 8.1 Field Type Selector & Tempo */}
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-1.5 bg-[#060D1A] border border-slate-700 rounded-xl px-3 py-1.5">
-              <span className="text-slate-400 font-semibold">Campo:</span>
+            <div className="flex items-center gap-1.5 bg-[#060D1A] border border-slate-700 rounded-xl px-3 py-1.5 max-w-full min-w-0">
+              <span className="text-slate-400 font-semibold shrink-0">Campo:</span>
               <select
                 value={workingCor.tipoCampo}
                 onChange={(e) =>
@@ -1025,7 +1052,7 @@ export const CoreografiasModule: React.FC = () => {
                     tipoCampo: e.target.value as TipoCampo,
                   }))
                 }
-                className="bg-transparent text-sky-300 font-bold focus:outline-none"
+                className="bg-transparent text-sky-300 font-bold focus:outline-none min-w-0 max-w-full truncate"
               >
                 <option value="futbol" className="bg-[#0A1628]">Campo de Fútbol (100 yd)</option>
                 <option value="cancha" className="bg-[#0A1628]">Cancha Deportiva / Coliseo Indoor</option>
@@ -1103,12 +1130,12 @@ export const CoreografiasModule: React.FC = () => {
                 Coreografiar
               </button>
             </div>
-            <div className="flex items-center gap-1.5 bg-[#060D1A] border border-slate-700 rounded-xl px-3 py-1.5">
-              <span className="text-slate-400 font-semibold">Aplicar a:</span>
+            <div className="flex items-center gap-1.5 bg-[#060D1A] border border-slate-700 rounded-xl px-3 py-1.5 max-w-full min-w-0">
+              <span className="text-slate-400 font-semibold shrink-0">Aplicar a:</span>
               <select
                 value={selectedSectionFilter}
                 onChange={(e) => setSelectedSectionFilter(e.target.value)}
-                className="bg-transparent text-white font-semibold focus:outline-none"
+                className="bg-transparent text-white font-semibold focus:outline-none min-w-0 max-w-full truncate"
               >
                 <option value="todas" className="bg-[#0A1628]">Toda la Banda ({currentScene.posiciones.length})</option>
                 <option value="Viento Metal" className="bg-[#0A1628]">Solo Viento Metal</option>
@@ -1246,7 +1273,9 @@ export const CoreografiasModule: React.FC = () => {
             </div>
             <button
               onClick={() => {
-                setCustomPoints([]);
+                setCustomStrokes([]);
+                setActiveStroke(null);
+                setCustomTargetCount(currentScene.posiciones.length);
                 setShowCustomFormModal(true);
               }}
               className="px-2.5 py-1.5 rounded-lg bg-violet-500/15 hover:bg-violet-500/30 border border-violet-400/50 text-violet-200 font-bold flex items-center gap-1 transition"
@@ -1255,7 +1284,10 @@ export const CoreografiasModule: React.FC = () => {
               Forma libre
             </button>
             <button
-              onClick={() => setShowImageModal(true)}
+              onClick={() => {
+                setImageTargetCount(currentScene.posiciones.length);
+                setShowImageModal(true);
+              }}
               className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 font-bold flex items-center gap-1 transition"
             >
               <ScanLine className="w-3.5 h-3.5" />
@@ -1303,10 +1335,10 @@ export const CoreografiasModule: React.FC = () => {
         </div>
       </div>
       {/* Main Workspace: Interactive Field Canvas (Left 8 cols) + Member & Movement Inspector (Right 4 cols) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 min-w-0">
         {/* 8.1, 8.2, 8.6 Field Canvas & Simulator */}
-        <div className="xl:col-span-8 flex flex-col gap-4">
-          <div className="rounded-2xl bg-[#0A1628] border border-slate-800 p-4 shadow-2xl relative">
+        <div className="xl:col-span-8 flex flex-col gap-4 min-w-0">
+          <div className="rounded-2xl bg-[#0A1628] border border-slate-800 p-3 sm:p-4 shadow-2xl relative min-w-0">
             {/* Field Top Status Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs">
               <div className="flex items-center gap-2">
@@ -2279,6 +2311,36 @@ export const CoreografiasModule: React.FC = () => {
                 <div className="mt-3 space-y-3">
                   <div>
                     <div className="flex justify-between text-xs text-slate-400 mb-1">
+                      <span>Cantidad de integrantes</span>
+                      <span className="font-mono text-emerald-300 font-bold">
+                        {imageTargetCount} / {currentScene.posiciones.length}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={Math.max(1, currentScene.posiciones.length)}
+                      value={imageTargetCount}
+                      onChange={(e) => {
+                        const nextCount = Number(e.target.value);
+                        setImageTargetCount(nextCount);
+                        if (imageData) {
+                          setImagePoints(
+                            handleProcesarImagen(
+                              imageData,
+                              imageThreshold,
+                              imageInvert,
+                              nextCount,
+                              false
+                            )
+                          );
+                        }
+                      }}
+                      className="w-full accent-emerald-400"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-xs text-slate-400 mb-1">
                       <span>Umbral de detección</span>
                       <span className="font-mono text-emerald-300">{imageThreshold}</span>
                     </div>
@@ -2296,7 +2358,8 @@ export const CoreografiasModule: React.FC = () => {
                               imageData,
                               v,
                               imageInvert,
-                              currentScene.posiciones.length
+                              imageTargetCount,
+                              false
                             )
                           );
                       }}
@@ -2313,7 +2376,8 @@ export const CoreografiasModule: React.FC = () => {
                             imageData,
                             imageThreshold,
                             next,
-                            currentScene.posiciones.length
+                            imageTargetCount,
+                            false
                           )
                         );
                     }}
@@ -2325,6 +2389,12 @@ export const CoreografiasModule: React.FC = () => {
                   >
                     {imageInvert ? 'Silueta clara sobre fondo oscuro' : 'Silueta oscura sobre fondo claro'}
                   </button>
+                  {imageQualityWarning && (
+                    <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <span>{imageQualityWarning}</span>
+                    </div>
+                  )}
                 </div>
               </div>
               <div>
@@ -2364,14 +2434,14 @@ export const CoreografiasModule: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL: FORMA LIBRE (dibujar la figura con puntos) */}
+      {/* MODAL: FORMA LIBRE (dibujo continuo con lápiz para ratón y táctil) */}
       {showCustomFormModal && (
         <div className="fixed inset-0 z-[80] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#0A1628] border border-violet-500/40 rounded-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between px-5 py-3 border-b border-slate-800">
               <h3 className="text-white font-bold flex items-center gap-2">
                 <PenTool className="w-5 h-5 text-violet-400" />
-                Formación libre — dibuja la figura
+                Formación libre — dibujo con lápiz
               </h3>
               <button
                 onClick={() => setShowCustomFormModal(false)}
@@ -2380,22 +2450,78 @@ export const CoreografiasModule: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5">
-              <p className="text-xs text-slate-400 mb-3">
-                Haz clic en el lienzo para marcar los vértices o puntos de la figura (estrella,
-                corazón, iniciales, trazados libres…). Los integrantes se reparten a lo largo del
-                recorrido.
-              </p>
+            <div className="p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <p className="text-xs text-slate-400">
+                  Dibuja libremente con el ratón o el dedo (líneas continuas, curvas o varias
+                  figuras). Los puntos verdes muestran cómo quedarán repartidos los integrantes.
+                </p>
+                <div className="flex items-center gap-3 text-xs">
+                  <label className="inline-flex items-center gap-1.5 text-slate-300 font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={closeCustomPath}
+                      onChange={(e) => setCloseCustomPath(e.target.checked)}
+                      className="accent-violet-400"
+                    />
+                    Cerrar figura
+                  </label>
+                  <div className="flex items-center gap-1.5 bg-[#060D1A] border border-slate-700 rounded-lg px-2 py-1">
+                    <span className="text-slate-400">Integrantes:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={Math.max(1, currentScene.posiciones.length)}
+                      value={customTargetCount}
+                      onChange={(e) =>
+                        setCustomTargetCount(
+                          Math.max(1, Math.min(currentScene.posiciones.length, Number(e.target.value) || 1))
+                        )
+                      }
+                      className="w-12 bg-transparent text-emerald-300 font-mono font-bold focus:outline-none text-center"
+                    />
+                  </div>
+                </div>
+              </div>
               <svg
                 data-testid="lienzo-forma-libre"
                 viewBox="0 0 100 100"
-                className="w-full h-[320px] rounded-xl border border-slate-700 bg-[#06101F] cursor-crosshair select-none"
-                onClick={(e) => {
-                  const r = (e.target as SVGElement).ownerSVGElement?.getBoundingClientRect();
-                  const box = r || (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-                  const x = ((e.clientX - box.left) / box.width) * 100;
-                  const y = ((e.clientY - box.top) / box.height) * 100;
-                  setCustomPoints((prev) => [...prev, { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) }]);
+                style={{ touchAction: 'none' }}
+                className="w-full h-[300px] sm:h-[340px] rounded-xl border border-slate-700 bg-[#06101F] cursor-crosshair select-none touch-none"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+                  const box = e.currentTarget.getBoundingClientRect();
+                  const x = Number(Math.max(2, Math.min(98, ((e.clientX - box.left) / box.width) * 100)).toFixed(2));
+                  const y = Number(Math.max(2, Math.min(98, ((e.clientY - box.top) / box.height) * 100)).toFixed(2));
+                  isDrawingCustomRef.current = true;
+                  setActiveStroke([{ x, y }]);
+                }}
+                onPointerMove={(e) => {
+                  if (!isDrawingCustomRef.current) return;
+                  const box = e.currentTarget.getBoundingClientRect();
+                  const x = Number(Math.max(2, Math.min(98, ((e.clientX - box.left) / box.width) * 100)).toFixed(2));
+                  const y = Number(Math.max(2, Math.min(98, ((e.clientY - box.top) / box.height) * 100)).toFixed(2));
+                  setActiveStroke((prev) => {
+                    if (!prev || prev.length === 0) return [{ x, y }];
+                    const last = prev[prev.length - 1];
+                    if (Math.hypot(x - last.x, y - last.y) < 1.1) return prev;
+                    return [...prev, { x, y }];
+                  });
+                }}
+                onPointerUp={() => {
+                  if (!isDrawingCustomRef.current) return;
+                  isDrawingCustomRef.current = false;
+                  setActiveStroke((curr) => {
+                    if (curr && curr.length >= 2) {
+                      setCustomStrokes((prev) => [...prev, curr]);
+                    }
+                    return null;
+                  });
+                }}
+                onPointerCancel={() => {
+                  isDrawingCustomRef.current = false;
+                  setActiveStroke(null);
                 }}
               >
                 <rect x="0" y="0" width="100" height="100" fill="none" stroke="rgba(56,189,248,0.35)" />
@@ -2405,38 +2531,61 @@ export const CoreografiasModule: React.FC = () => {
                     <line x1="0" y1={v} x2="100" y2={v} stroke="rgba(56,189,248,0.12)" strokeWidth="0.3" />
                   </g>
                 ))}
-                {customPoints.map((p, i) => (
-                  <g key={i}>
-                    {i > 0 && (
-                      <line
-                        x1={customPoints[i - 1].x}
-                        y1={customPoints[i - 1].y}
-                        x2={p.x}
-                        y2={p.y}
-                        stroke="rgba(167,139,250,0.85)"
-                        strokeWidth="0.5"
-                      />
-                    )}
-                    <circle cx={p.x} cy={p.y} r="1.4" fill="#A78BFA" />
-                  </g>
+                {customStrokes.map((stroke, idx) => (
+                  <polyline
+                    key={`s-${idx}`}
+                    fill="none"
+                    stroke="rgba(167,139,250,0.85)"
+                    strokeWidth="0.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={(closeCustomPath && idx === customStrokes.length - 1 && stroke.length >= 3
+                      ? [...stroke, stroke[0]]
+                      : stroke
+                    )
+                      .map((p) => `${p.x},${p.y}`)
+                      .join(' ')}
+                  />
                 ))}
-                {customPoints.length >= 2 &&
-                  distributeAlongCustomPoints(customPoints, currentScene.posiciones.length).map((p, i) => (
-                    <circle key={`d-${i}`} cx={p.x} cy={p.y} r="1" fill="#34D399" />
-                  ))}
+                {activeStroke && activeStroke.length >= 2 && (
+                  <polyline
+                    fill="none"
+                    stroke="#C4B5FD"
+                    strokeWidth="1.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={activeStroke.map((p) => `${p.x},${p.y}`).join(' ')}
+                  />
+                )}
+                {customPreviewPoints.map((p, i) => (
+                  <circle
+                    key={`d-${i}`}
+                    cx={p.x}
+                    cy={p.y}
+                    r="1.35"
+                    fill="#34D399"
+                    stroke="#064E3B"
+                    strokeWidth="0.35"
+                  />
+                ))}
               </svg>
               <div className="mt-4 flex flex-wrap gap-2">
                 <button
-                  onClick={() => setCustomPoints((prev) => prev.slice(0, -1))}
-                  className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold text-sm"
+                  onClick={() => setCustomStrokes((prev) => prev.slice(0, -1))}
+                  disabled={customStrokes.length === 0}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-300 font-semibold text-sm flex items-center gap-1.5"
                 >
-                  Deshacer punto
+                  <Undo2 className="w-4 h-4" />
+                  Deshacer trazo
                 </button>
                 <button
-                  onClick={() => setCustomPoints([])}
-                  className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold text-sm"
+                  onClick={() => {
+                    setCustomStrokes([]);
+                    setActiveStroke(null);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-sm"
                 >
-                  Limpiar
+                  Limpiar lienzo
                 </button>
                 <div className="flex-1" />
                 <button
@@ -2447,10 +2596,10 @@ export const CoreografiasModule: React.FC = () => {
                 </button>
                 <button
                   onClick={handleAplicarPuntosLibres}
-                  className="px-4 py-2 rounded-xl bg-violet-500 text-slate-950 font-bold text-sm flex items-center gap-2"
+                  className="px-4 py-2 rounded-xl bg-violet-500 hover:bg-violet-400 text-slate-950 font-bold text-sm flex items-center gap-2"
                 >
                   <PenTool className="w-4 h-4" />
-                  Aplicar ({customPoints.length} puntos)
+                  Aplicar formación ({customPreviewPoints.length})
                 </button>
               </div>
             </div>

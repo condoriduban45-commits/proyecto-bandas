@@ -50,6 +50,7 @@ export function toIsoDateOnly(d: Date | string | null | undefined): string {
 export interface SafeUserRow {
   id: string;
   nombre: string;
+  nickname: string;
   email: string;
   cargo: string;
   institucion: string;
@@ -70,6 +71,7 @@ export function mapSafeUser(u: SafeUserRow) {
   return {
     id: u.id,
     nombre: u.nombre,
+    nickname: u.nickname,
     email: u.email,
     rol: u.rol.codigo,
     cargo: u.cargo,

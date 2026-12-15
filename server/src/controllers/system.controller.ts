@@ -4,10 +4,11 @@ import * as systemService from '../services/system.service.js';
 import { asyncHandler, getParam } from '../utils/asyncHandler.js';
 
 export const getBootstrap = asyncHandler(async (req: Request, res: Response) => {
-  const includeBackups = req.user!.rol === 'Administrador' || Boolean(req.user!.permisos.crearBackups);
-  const snapshot = await systemService.buildDatabaseSnapshot(includeBackups);
-  if (req.user!.rol !== 'Administrador' && !req.user!.permisos.administrarUsuarios) {
+  const isAdmin = req.user!.rol === 'Administrador';
+  const snapshot = await systemService.buildDatabaseSnapshot(isAdmin);
+  if (!isAdmin) {
     snapshot.usuarios = [];
+    snapshot.respaldos = [];
   }
   res.json({ ok: true, data: snapshot });
 });

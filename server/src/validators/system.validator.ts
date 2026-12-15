@@ -1,21 +1,107 @@
 import { z } from 'zod';
+import {
+  ValidationResult,
+  validateCargo,
+  validateDescriptiveText,
+  validateEmail,
+  validateFullName,
+  validateNickname,
+} from '../utils/validationRules.js';
+
+function zodValidatedString(validator: (v: string) => ValidationResult) {
+  return z
+    .string()
+    .transform((val, ctx) => {
+      const res = validator(val);
+      if (!res.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: res.error || 'Valor inválido.',
+        });
+        return z.NEVER;
+      }
+      return res.normalized;
+    });
+}
 
 export const adminCreateUserSchema = z.object({
-  nombre: z.string().trim().min(2).max(120),
-  email: z.string().trim().email().max(160),
-  password: z.string().min(6).max(100),
+  nombre: zodValidatedString(validateFullName),
+  nickname: zodValidatedString(validateNickname),
+  email: zodValidatedString(validateEmail),
+  password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres.').max(100),
   rol: z.enum(['Administrador', 'Instructor', 'Asistente']),
-  cargo: z.string().max(100).optional().default(''),
-  institucion: z.string().max(160).optional().default(''),
-  telefono: z.string().max(40).optional().default(''),
+  cargo: z
+    .string()
+    .optional()
+    .default('Instructor de Vientos Metal')
+    .transform((val, ctx) => {
+      const res = validateCargo(val || 'Instructor de Vientos Metal');
+      if (!res.valid) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: res.error || 'Cargo inválido.' });
+        return z.NEVER;
+      }
+      return res.normalized;
+    }),
+  institucion: z
+    .string()
+    .optional()
+    .default('Institución Educativa')
+    .transform((val, ctx) => {
+      const text = (val || '').trim();
+      if (!text) return '';
+      const res = validateDescriptiveText(text, 'Institución educativa', 3, 160);
+      if (!res.valid) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: res.error || 'Institución inválida.' });
+        return z.NEVER;
+      }
+      return res.normalized;
+    }),
+  telefono: z.string().trim().max(40).optional().default(''),
   avatar: z.string().max(2_000_000).optional().default('MB'),
   biografia: z.string().max(1000).optional().default(''),
   especialidad: z.string().max(120).optional(),
   activo: z.boolean().optional().default(true),
 });
 
-export const adminUpdateUserSchema = adminCreateUserSchema.partial().extend({
-  password: z.string().min(6).max(100).optional(),
+export const adminUpdateUserSchema = z.object({
+  nombre: zodValidatedString(validateFullName).optional(),
+  nickname: zodValidatedString(validateNickname).optional(),
+  email: zodValidatedString(validateEmail).optional(),
+  password: z
+    .string()
+    .optional()
+    .transform((val, ctx) => {
+      if (!val || !val.trim()) return undefined;
+      if (val.length < 6 || val.length > 100) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'La contraseña debe tener entre 6 y 100 caracteres.',
+        });
+        return z.NEVER;
+      }
+      return val;
+    }),
+  rol: z.enum(['Administrador', 'Instructor', 'Asistente']).optional(),
+  cargo: zodValidatedString(validateCargo).optional(),
+  institucion: z
+    .string()
+    .optional()
+    .transform((val, ctx) => {
+      if (val === undefined) return undefined;
+      const text = val.trim();
+      if (!text) return '';
+      const res = validateDescriptiveText(text, 'Institución educativa', 3, 160);
+      if (!res.valid) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: res.error || 'Institución inválida.' });
+        return z.NEVER;
+      }
+      return res.normalized;
+    }),
+  telefono: z.string().trim().max(40).optional(),
+  avatar: z.string().max(2_000_000).optional(),
+  biografia: z.string().max(1000).optional(),
+  especialidad: z.string().max(120).optional(),
+  activo: z.boolean().optional(),
 });
 
 export const rolePermissionPatchSchema = z.object({

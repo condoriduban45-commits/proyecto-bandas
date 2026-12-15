@@ -1,7 +1,7 @@
 import { Prisma, RoleCode } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { recordActivity } from '../utils/audit.js';
-import { badRequest, conflict, notFound } from '../utils/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 import {
   bandStatusToDb,
   eventStatusToDb,
@@ -29,6 +29,7 @@ export async function listUsers() {
 export async function createUserByAdmin(
   data: {
     nombre: string;
+    nickname: string;
     email: string;
     password: string;
     rol: RoleCode;
@@ -40,11 +41,17 @@ export async function createUserByAdmin(
     especialidad?: string;
     activo: boolean;
   },
-  actor: { id: string; nombre: string }
+  actor: { id: string; nombre: string; rol?: string }
 ) {
+  if (actor.rol && actor.rol !== 'Administrador') {
+    throw forbidden('Solo un Administrador autorizado puede crear cuentas y asignar roles.');
+  }
   const cleanEmail = data.email.trim().toLowerCase();
-  const exists = await prisma.user.findUnique({ where: { email: cleanEmail } });
-  if (exists) throw conflict('Ya existe un usuario con ese correo electrónico.');
+  const cleanNickname = data.nickname.trim().toLowerCase();
+  const existsEmail = await prisma.user.findUnique({ where: { email: cleanEmail } });
+  if (existsEmail) throw conflict('Ya existe un usuario con ese correo electrónico.');
+  const existsNick = await prisma.user.findUnique({ where: { nickname: cleanNickname } });
+  if (existsNick) throw conflict('Este nickname ya está en uso por otro usuario.');
 
   const role = await prisma.role.findUnique({ where: { codigo: data.rol } });
   if (!role) throw notFound(`Rol "${data.rol}" no encontrado.`);
@@ -54,6 +61,7 @@ export async function createUserByAdmin(
     data: {
       rolId: role.id,
       nombre: data.nombre,
+      nickname: cleanNickname,
       email: cleanEmail,
       passwordHash,
       cargo: data.cargo,
@@ -82,6 +90,7 @@ export async function updateUserByAdmin(
   id: string,
   data: Partial<{
     nombre: string;
+    nickname: string;
     email: string;
     password: string;
     rol: RoleCode;
@@ -93,10 +102,41 @@ export async function updateUserByAdmin(
     especialidad: string;
     activo: boolean;
   }>,
-  actor: { id: string; nombre: string }
+  actor: { id: string; nombre: string; rol?: string }
 ) {
-  const existing = await prisma.user.findUnique({ where: { id } });
+  if (actor.rol && actor.rol !== 'Administrador') {
+    throw forbidden('Solo un Administrador autorizado puede modificar usuarios y roles.');
+  }
+  const existing = await prisma.user.findUnique({
+    where: { id },
+    include: { rol: true },
+  });
   if (!existing) throw notFound('Usuario no encontrado.');
+
+  if (id === actor.id && data.rol && data.rol !== existing.rol.codigo) {
+    throw forbidden('No puedes modificar tu propio rol para alterar privilegios.');
+  }
+  if (id === actor.id && data.activo === false) {
+    throw badRequest('No puedes desactivar tu propia cuenta en sesión.');
+  }
+
+  let cleanEmail: string | undefined;
+  if (data.email !== undefined) {
+    cleanEmail = data.email.trim().toLowerCase();
+    const dupEmail = await prisma.user.findFirst({
+      where: { email: cleanEmail, NOT: { id } },
+    });
+    if (dupEmail) throw conflict('Ya existe un usuario con ese correo electrónico.');
+  }
+
+  let cleanNickname: string | undefined;
+  if (data.nickname !== undefined) {
+    cleanNickname = data.nickname.trim().toLowerCase();
+    const dupNick = await prisma.user.findFirst({
+      where: { nickname: cleanNickname, NOT: { id } },
+    });
+    if (dupNick) throw conflict('Este nickname ya está en uso por otro usuario.');
+  }
 
   let rolId: string | undefined;
   if (data.rol) {
@@ -111,7 +151,8 @@ export async function updateUserByAdmin(
     data: {
       ...(rolId ? { rolId } : {}),
       ...(data.nombre !== undefined ? { nombre: data.nombre } : {}),
-      ...(data.email !== undefined ? { email: data.email.trim().toLowerCase() } : {}),
+      ...(cleanNickname !== undefined ? { nickname: cleanNickname } : {}),
+      ...(cleanEmail !== undefined ? { email: cleanEmail } : {}),
       ...(passwordHash ? { passwordHash } : {}),
       ...(data.cargo !== undefined ? { cargo: data.cargo } : {}),
       ...(data.institucion !== undefined ? { institucion: data.institucion } : {}),
@@ -557,8 +598,11 @@ export async function restoreSnapshotObject(
               nombre: String(raw.nombre ?? 'Instrumento'),
               tipo: String(raw.tipo ?? 'Viento Metal'),
               marca: String(raw.marca ?? ''),
-              modelo: String(raw.modelo ?? ''),
-              numeroSerie: String(raw.numeroSerie ?? `SER-${Date.now()}-${Math.random()}`),
+              modelo: raw.modelo ? String(raw.modelo) : null,
+              numeroSerie: raw.numeroSerie ? String(raw.numeroSerie) : null,
+              cantidad: Number(raw.cantidad ?? 1),
+              ubicacion: String(raw.ubicacion ?? 'Almacén Central'),
+              fechaAdquisicion: raw.fechaAdquisicion ? new Date(String(raw.fechaAdquisicion)) : null,
               estado: instrumentStatusToDb[String(raw.estado ?? 'Disponible')] ?? 'Disponible',
               responsableEstudianteId: respId,
               responsableNombre: String(raw.responsableNombre ?? 'En Almacén Central'),
@@ -696,7 +740,15 @@ export async function getDetailedReport(
       return {
         title: 'Inventario General de Instrumentos',
         headers: ['Instrumento', 'Tipo', 'Marca', 'Modelo', 'Serie', 'Estado', 'Responsable'],
-        rows: rows.map((i) => [i.nombre, i.tipo, i.marca, i.modelo, i.numeroSerie, i.estado, i.responsableNombre]),
+        rows: rows.map((i) => [
+          i.nombre,
+          i.tipo,
+          i.marca,
+          i.modelo || '—',
+          i.numeroSerie || 'S/N',
+          i.estado,
+          i.responsableNombre,
+        ]),
       };
     }
     case 'ensayos': {

@@ -1,6 +1,6 @@
 import { prisma } from '../config/prisma.js';
 import { recordActivity } from '../utils/audit.js';
-import { notFound } from '../utils/errors.js';
+import { conflict, notFound } from '../utils/errors.js';
 import { toIsoDateOnly } from '../utils/mappers.js';
 
 function mapStudent(s: {
@@ -66,6 +66,14 @@ export async function createStudent(
   },
   actor: { id: string; nombre: string }
 ) {
+  const dup = await prisma.student.findFirst({
+    where: { bandaId: data.bandaId, numeroIntegrante: data.numeroIntegrante },
+  });
+  if (dup) {
+    throw conflict(
+      `Ya existe un estudiante registrado con el código "${data.numeroIntegrante}" en esta banda.`
+    );
+  }
   const seccionId = await resolveSectionId(data.seccion, data.seccionId);
   const created = await prisma.student.create({
     data: {
@@ -115,6 +123,19 @@ export async function updateStudent(
 ) {
   const existing = await prisma.student.findUnique({ where: { id } });
   if (!existing) throw notFound('Estudiante no encontrado.');
+
+  const dup = await prisma.student.findFirst({
+    where: {
+      bandaId: data.bandaId,
+      numeroIntegrante: data.numeroIntegrante,
+      NOT: { id },
+    },
+  });
+  if (dup) {
+    throw conflict(
+      `Ya existe otro estudiante con el código "${data.numeroIntegrante}" en esta banda.`
+    );
+  }
 
   const seccionId = await resolveSectionId(data.seccion, data.seccionId);
   const updated = await prisma.student.update({

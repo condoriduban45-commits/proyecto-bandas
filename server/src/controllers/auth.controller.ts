@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import * as authService from '../services/auth.service.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { forbidden } from '../utils/errors.js';
 
 export const login = asyncHandler(async (req: Request, res: Response) => {
   const result = await authService.loginUser(req.body.email, req.body.password);
@@ -8,6 +9,9 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const register = asyncHandler(async (req: Request, res: Response) => {
+  if (req.body.rol && req.body.rol !== 'Asistente') {
+    throw forbidden('El registro público solo permite cuentas con rol Asistente.');
+  }
   const result = await authService.registerPublicUser(req.body);
   res.status(201).json({ ok: true, ...result });
 });
@@ -18,6 +22,9 @@ export const me = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const updateProfile = asyncHandler(async (req: Request, res: Response) => {
+  if ('rol' in req.body || 'rolId' in req.body || 'activo' in req.body) {
+    throw forbidden('No está permitido modificar tu propio rol o estado desde el perfil.');
+  }
   const user = await authService.updateOwnProfile(req.user!.id, req.body);
   res.json({ ok: true, user });
 });

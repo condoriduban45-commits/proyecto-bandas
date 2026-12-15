@@ -19,6 +19,7 @@ export interface RolePermissionMatrix {
 export interface User {
   id: string;
   nombre: string;
+  nickname?: string;
   email: string;
   password?: string;
   rol: RoleType;
@@ -83,6 +84,9 @@ export interface Instrumento {
   modelo: string;
   numeroSerie: string;
   estado: EstadoInstrumento;
+  cantidad?: number;
+  ubicacion?: string;
+  fechaAdquisicion?: string;
   responsableId: string; // Estudiante ID o ''
   responsableNombre: string;
   fechaAsignacion: string;
@@ -316,6 +320,7 @@ export interface DatabaseState {
 }
 export type ModuleKey =
   | 'dashboard'
+  | 'perfil'
   | 'bandas'
   | 'estudiantes'
   | 'instrumentos'

@@ -20,23 +20,23 @@ router.use(authenticate);
 
 router.get('/bootstrap', sysCtrl.getBootstrap);
 
-// Administración de Usuarios
-router.get('/users', requirePermission('administrarUsuarios'), sysCtrl.getUsers);
+// Administración de Usuarios (Exclusivo Administrador)
+router.get('/users', requireRoles('Administrador'), sysCtrl.getUsers);
 router.post(
   '/users',
-  requirePermission('administrarUsuarios'),
+  requireRoles('Administrador'),
   validate({ body: adminCreateUserSchema }),
   sysCtrl.createUser
 );
 router.put(
   '/users/:id',
-  requirePermission('administrarUsuarios'),
+  requireRoles('Administrador'),
   validate({ params: uuidParamSchema, body: adminUpdateUserSchema }),
   sysCtrl.updateUser
 );
 router.delete(
   '/users/:id',
-  requirePermission('administrarUsuarios'),
+  requireRoles('Administrador'),
   validate({ params: uuidParamSchema }),
   sysCtrl.removeUser
 );
@@ -77,23 +77,23 @@ router.get(
   sysCtrl.getDetailedReport
 );
 
-// Backups
-router.get('/backups', requirePermission('crearBackups'), sysCtrl.getBackups);
+// Backups y Base de Datos (Exclusivo Administrador)
+router.get('/backups', requireRoles('Administrador'), sysCtrl.getBackups);
 router.post(
   '/backups',
-  requirePermission('crearBackups'),
+  requireRoles('Administrador'),
   validate({ body: backupCreateSchema }),
   sysCtrl.createBackup
 );
 router.post(
   '/backups/restore',
-  requirePermission('restaurarBackups'),
+  requireRoles('Administrador'),
   validate({ body: backupRestorePayloadSchema }),
   sysCtrl.restoreBackupFromJson
 );
 router.post(
   '/backups/:id/restore',
-  requirePermission('restaurarBackups'),
+  requireRoles('Administrador'),
   validate({ params: uuidParamSchema }),
   sysCtrl.restoreBackupById
 );

@@ -129,6 +129,7 @@ export const authApi = {
     ),
   register: (payload: {
     nombre: string;
+    nickname: string;
     email: string;
     password: string;
     institucion: string;

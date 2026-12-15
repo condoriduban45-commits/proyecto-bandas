@@ -7,17 +7,22 @@ import {
   UserPlus,
   KeyRound,
   CheckCircle2,
-  Sparkles,
   Building2,
   UserCheck,
   Eye,
   EyeOff,
 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
-import { RoleType } from '../types';
+import {
+  CARGOS_CONTROLADOS,
+  validateCargo,
+  validateDescriptiveText,
+  validateEmail,
+  validateFullName,
+  validateNickname,
+} from '../utils/validationRules';
 export const AuthScreen: React.FC = () => {
   const {
-    backendMode,
     login,
     registerAccount,
     requestPasswordRecovery,
@@ -38,9 +43,10 @@ export const AuthScreen: React.FC = () => {
   }, []);
   // Register fields
   const [nombre, setNombre] = useState('');
-  const [rol, setRol] = useState<RoleType>('Asistente');
+  const [nickname, setNickname] = useState('');
   const [institucion, setInstitucion] = useState('');
-  const [cargo, setCargo] = useState('');
+  const [cargoOption, setCargoOption] = useState<string>(CARGOS_CONTROLADOS[7]);
+  const [cargoCustom, setCargoCustom] = useState('');
   // Recovery fields
   const [recoveryCode, setRecoveryCode] = useState('');
   const [generatedCodePreview, setGeneratedCodePreview] = useState<string | null>(null);
@@ -68,19 +74,46 @@ export const AuthScreen: React.FC = () => {
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    if (!nombre.trim() || !email.trim() || password.length < 6) {
-      setErrorMsg('Completa todos los campos. La contraseña debe tener al menos 6 caracteres.');
+    const nameCheck = validateFullName(nombre);
+    if (!nameCheck.valid) {
+      setErrorMsg(nameCheck.error || 'Nombre y apellido inválidos.');
+      return;
+    }
+    const nickCheck = validateNickname(nickname);
+    if (!nickCheck.valid) {
+      setErrorMsg(nickCheck.error || 'Nickname inválido.');
+      return;
+    }
+    const emailCheck = validateEmail(email);
+    if (!emailCheck.valid) {
+      setErrorMsg(emailCheck.error || 'Correo inválido.');
+      return;
+    }
+    const selectedCargo = cargoOption === 'Otro' ? cargoCustom : cargoOption;
+    const cargoCheck = validateCargo(selectedCargo);
+    if (!cargoCheck.valid) {
+      setErrorMsg(cargoCheck.error || 'Cargo inválido.');
+      return;
+    }
+    const instText = institucion.trim() || 'Colegio Nacional San Andrés';
+    const instCheck = validateDescriptiveText(instText, 'Institución educativa', 3, 160);
+    if (!instCheck.valid) {
+      setErrorMsg(instCheck.error || 'Institución inválida.');
+      return;
+    }
+    if (password.length < 6) {
+      setErrorMsg('La contraseña debe tener al menos 6 caracteres.');
       return;
     }
     setIsSubmitting(true);
     try {
       const res = await registerAccount({
-        nombre,
-        email,
+        nombre: nameCheck.normalized,
+        nickname: nickCheck.normalized,
+        email: emailCheck.normalized,
         password,
-        rol: backendMode === 'neon' ? 'Asistente' : rol,
-        institucion: institucion || 'Colegio Nacional San Andrés',
-        cargo: cargo || `${backendMode === 'neon' ? 'Asistente' : rol} de Banda Estudiantil`,
+        institucion: instCheck.normalized,
+        cargo: cargoCheck.normalized,
       });
       if (!res.ok) {
         setErrorMsg(res.error || 'No se pudo crear la cuenta.');
@@ -146,36 +179,31 @@ export const AuthScreen: React.FC = () => {
         }}
       />
       {/* Left Showcase Column */}
-      <div className="lg:w-7/12 p-8 lg:p-14 flex flex-col justify-between relative z-10 border-b lg:border-b-0 lg:border-r border-slate-800/80 bg-[#0A1628]/70 backdrop-blur-md">
+      <div className="lg:w-7/12 p-6 lg:p-10 flex flex-col justify-center gap-6 relative z-10 border-b lg:border-b-0 lg:border-r border-slate-800/80 bg-[#0A1628]/70 backdrop-blur-md">
         <div>
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-500/25">
-              <Music className="w-6 h-6 text-white" />
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-500/25">
+              <Music className="w-5 h-5 text-white" />
             </div>
             <div>
-              <span className="text-[11px] font-bold tracking-[0.22em] text-sky-400 uppercase block">
-                Plataforma Profesional v2.4
+              <span className="text-[10px] font-bold tracking-[0.22em] text-sky-400 uppercase block">
+                Sistema para Bandas Estudiantiles
               </span>
               <h1 className="text-2xl font-extrabold tracking-tight text-white">
                 MARCHCORE
               </h1>
             </div>
           </div>
-          <div className="mt-10 max-w-xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-400/30 text-sky-300 text-xs font-semibold mb-4">
-              <Sparkles className="w-3.5 h-3.5" />
-              Sistema Integral para Instructores y Directores de Bandas
-            </div>
-            <h2 className="text-3xl lg:text-4xl font-black text-white leading-tight">
-              Diseña coreografías de campo, dirige repertorios y administra tu banda en un solo lugar.
+          <div className="mt-6 max-w-xl">
+            <h2 className="text-2xl lg:text-3xl font-black text-white leading-tight">
+              Gestión integral para bandas de marcha y música.
             </h2>
-            <p className="mt-4 text-slate-300 text-sm lg:text-base leading-relaxed">
-              Incluye estudio visual interactivo de coreografías (Drill Designer) con simulación animada en tiempo real, control de
-asistencia, inventario de instrumentos, biblioteca musical con reproductor y partituras, reportes oficiales y copias de seguridad.
+            <p className="mt-2 text-slate-300 text-sm leading-relaxed">
+              Coreografías, partituras, integrantes, instrumentos y ensayos en un solo sistema.
             </p>
           </div>
           {/* Interactive Field Mini Preview Card */}
-          <div className="mt-8 rounded-2xl bg-[#071120] border border-sky-500/30 p-5 shadow-2xl max-w-xl">
+          <div className="mt-6 rounded-2xl bg-[#071120] border border-sky-500/30 p-4 shadow-2xl max-w-xl">
             <div className="flex items-center justify-between text-xs text-slate-400 mb-3">
               <span className="font-semibold text-sky-400 flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
@@ -219,41 +247,6 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
                 </div>
               ))}
             </div>
-          </div>
-        </div>
-        {/* Role Access Information Cards (authentication required) */}
-        <div className="mt-8">
-          <p className="text-xs font-bold uppercase tracking-wider text-sky-400 mb-3">
-            Control de Acceso por Roles (Requiere Autenticación):
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-xl">
-            {(
-              [
-                {
-                  rol: 'Administrador',
-                  desc: 'Acceso total, usuarios y backups',
-                },
-                {
-                  rol: 'Instructor',
-                  desc: 'Coreografías, bandas y repertorio',
-                },
-                {
-                  rol: 'Asistente',
-                  desc: 'Asistencia, inventario y consulta',
-                },
-              ] as const
-            ).map((item) => (
-              <div
-                key={item.rol}
-                className="text-left p-3 rounded-xl bg-slate-900/90 border border-slate-700/80"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-sky-400">{item.rol}</span>
-                  <Lock className="w-3.5 h-3.5 text-slate-400" />
-                </div>
-                <div className="text-[11px] text-slate-400 mt-1.5">{item.desc}</div>
-              </div>
-            ))}
           </div>
         </div>
       </div>
@@ -403,29 +396,44 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
             </form>
           )}
           {mode === 'register' && (
-            <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+            <form onSubmit={handleRegisterSubmit} autoComplete="off" className="space-y-3">
               <div>
                 <h3 className="text-xl font-bold text-white">Crear Nueva Cuenta</h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  Registra un nuevo director, instructor o asistente en la plataforma.
+                  Registra tu cuenta personal. El rol se inicia como Asistente y solo un Administrador puede ampliarlo.
                 </p>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Nombre Completo
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={nombre}
-                  onChange={(e) => setNombre(e.target.value)}
-                  placeholder="Ej. Prof. Carlos Mendoza"
-                  className="w-full px-3.5 py-2 rounded-xl bg-[#060D1A] border border-slate-700 text-sm text-white focus:border-sky-400 focus:outline-none"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Nombre y Apellido *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={nombre}
+                    onChange={(e) => setNombre(e.target.value)}
+                    placeholder="Ej. Carlos Mendoza"
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#060D1A] border border-slate-700 text-sm text-white focus:border-sky-400 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Nickname (único) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={nickname}
+                    onChange={(e) => setNickname(e.target.value)}
+                    placeholder="Ej. carlos.mendoza"
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#060D1A] border border-slate-700 text-sm text-white focus:border-sky-400 focus:outline-none"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Correo Electrónico
+                  Correo Electrónico *
                 </label>
                 <input
                   type="email"
@@ -436,48 +444,57 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
                   className="w-full px-3.5 py-2 rounded-xl bg-[#060D1A] border border-slate-700 text-sm text-white focus:border-sky-400 focus:outline-none"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Rol en el Sistema
+                    Rol Inicial
                   </label>
-                  {backendMode === 'neon' ? (
-                    <div className="w-full px-3 py-2 rounded-xl bg-[#060D1A] border border-slate-700 text-xs text-sky-300 font-semibold">
-                      Asistente (asignable luego por Admin)
-                    </div>
-                  ) : (
-                    <select
-                      value={rol}
-                      onChange={(e) => setRol(e.target.value as RoleType)}
-                      className="w-full px-3 py-2 rounded-xl bg-[#060D1A] border border-slate-700 text-sm text-white focus:border-sky-400 focus:outline-none"
-                    >
-                      <option value="Instructor">Instructor</option>
-                      <option value="Administrador">Administrador</option>
-                      <option value="Asistente">Asistente</option>
-                    </select>
-                  )}
+                  <div className="w-full px-3 py-2 rounded-xl bg-[#060D1A] border border-slate-700 text-xs text-sky-300 font-semibold">
+                    Asistente (gestionado por Admin)
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Cargo / Especialidad
+                    Cargo *
+                  </label>
+                  <select
+                    value={cargoOption}
+                    onChange={(e) => setCargoOption(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#060D1A] border border-slate-700 text-sm text-white focus:border-sky-400 focus:outline-none"
+                  >
+                    {CARGOS_CONTROLADOS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                    <option value="Otro">Otro cargo...</option>
+                  </select>
+                </div>
+              </div>
+              {cargoOption === 'Otro' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Especificar Cargo *
                   </label>
                   <input
                     type="text"
-                    value={cargo}
-                    onChange={(e) => setCargo(e.target.value)}
-                    placeholder="Instructor de Metales"
-                    className="w-full px-3 py-2 rounded-xl bg-[#060D1A] border border-slate-700 text-sm text-white focus:border-sky-400 focus:outline-none"
+                    required
+                    value={cargoCustom}
+                    onChange={(e) => setCargoCustom(e.target.value)}
+                    placeholder="Ej. Coordinador de Metales"
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#060D1A] border border-slate-700 text-sm text-white focus:border-sky-400 focus:outline-none"
                   />
                 </div>
-              </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Institución Educativa
+                  Institución Educativa *
                 </label>
                 <div className="relative">
                   <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                   <input
                     type="text"
+                    required
                     value={institucion}
                     onChange={(e) => setInstitucion(e.target.value)}
                     placeholder="Colegio / Unidad Educativa"
@@ -487,11 +504,13 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Contraseña (mínimo 6 caracteres)
+                  Contraseña (mínimo 6 caracteres) *
                 </label>
                 <input
                   type="password"
                   required
+                  minLength={6}
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-xl bg-[#060D1A] border border-slate-700 text-sm text-white focus:border-sky-400 focus:outline-none"
@@ -499,10 +518,11 @@ asistencia, inventario de instrumentos, biblioteca musical con reproductor y par
               </div>
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition"
+                disabled={isSubmitting}
+                className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition"
               >
                 <UserPlus className="w-4 h-4" />
-                Registrar Cuenta y Entrar
+                {isSubmitting ? 'Registrando...' : 'Registrar Cuenta y Entrar'}
               </button>
             </form>
           )}

@@ -34,7 +34,8 @@ import {
   X,
   Keyboard,
   Maximize2,
-  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
   CornerDownLeft,
   Music4,
   Gauge,
@@ -309,6 +310,7 @@ export const CreacionPartiturasModule: React.FC = () => {
   const [autoAjustarFigura, setAutoAjustarFigura] = useState<boolean>(true);
   const [ajustarCompasAlCambiar, setAjustarCompasAlCambiar] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [showToolsPanel, setShowToolsPanel] = useState<boolean>(true);
   const [showKeyboardModal, setShowKeyboardModal] = useState<boolean>(false);
   const [showKeymapModal, setShowKeymapModal] = useState<boolean>(false);
   const [keyboardMap, setKeyboardMap] = useState<Record<AccionTeclado, string>>(() =>
@@ -1488,8 +1490,8 @@ export const CreacionPartiturasModule: React.FC = () => {
     <div
       className={
         isFullscreen
-          ? 'fixed inset-0 z-[70] bg-[#060D1A] overflow-y-auto p-3 lg:p-5 space-y-4'
-          : 'space-y-4'
+          ? 'fixed inset-0 z-[70] bg-[#060D1A] overflow-y-auto overflow-x-hidden p-3 lg:p-4 space-y-3'
+          : 'space-y-3 overflow-x-hidden min-w-0'
       }
     >
       {/* MODO PANTALLA COMPLETA: sólo se muestra un botón para volver al menú */}
@@ -1520,38 +1522,38 @@ export const CreacionPartiturasModule: React.FC = () => {
       {/* =====================================================================
           BARRA SUPERIOR: COMPOSICIÓN, GUARDAR, DESHACER/REHACER, VISTA Y EXPORTACIÓN
          ===================================================================== */}
-      <div className="bg-[#0A1628] border border-sky-500/35 rounded-2xl p-4 shadow-xl">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+      <div className="bg-[#0A1628] border border-sky-500/35 rounded-2xl p-3 sm:p-4 shadow-xl min-w-0">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 min-w-0">
           {/* Left: Title & Composition Selector */}
-          <div className="flex items-start sm:items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/25 shrink-0">
-              <Music className="w-6 h-6" />
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/25 shrink-0">
+              <Music className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-sky-400">
-                  MARCHCORE • ESTUDIO PROFESIONAL DE CREACIÓN DE PARTITURAS
+                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-400 truncate">
+                  Editor Musical
                 </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1 shrink-0">
                   <CheckCircle2 className="w-3 h-3" />
-                  Auto-guardado activo
+                  Auto-guardado
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5 mt-1">
+              <div className="flex flex-wrap items-center gap-2 mt-1 min-w-0">
                 <select
                   value={activeCompId}
                   onChange={(e) => handleSelectComposition(e.target.value)}
-                  className="bg-[#060D1A] border border-slate-700 hover:border-sky-400 rounded-xl px-3 py-1.5 text-sm font-extrabold text-white focus:outline-none"
+                  className="w-full sm:w-auto max-w-full min-w-0 truncate bg-[#060D1A] border border-slate-700 hover:border-sky-400 rounded-xl px-3 py-1.5 text-sm font-extrabold text-white focus:outline-none"
                 >
                   {composicionesList.map((c) => (
                     <option key={c.id} value={c.id}>
-                      🎼 {c.titulo} ({c.indicacionCompas} • {c.bpm} BPM)
+                      {c.titulo} ({c.indicacionCompas} • {c.bpm} BPM)
                     </option>
                   ))}
                 </select>
                 <button
                   onClick={() => setShowNewCompModal(true)}
-                  className="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 text-xs font-bold flex items-center gap-1 transition"
+                  className="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 text-xs font-bold flex items-center gap-1 transition shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Nueva Partitura
@@ -1560,7 +1562,7 @@ export const CreacionPartiturasModule: React.FC = () => {
             </div>
           </div>
           {/* Right: Undo/Redo, Concert vs Transposed, General vs Particella, Save & Exports */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs min-w-0">
             <button
               onClick={handleUndo}
               disabled={undoStack.length === 0}
@@ -1578,17 +1580,23 @@ export const CreacionPartiturasModule: React.FC = () => {
               <Redo2 className="w-4 h-4" />
             </button>
             <button
-              onClick={() => setIsFullscreen((f) => !f)}
-              title="Modo pantalla completa (oculta el menú lateral y el resto de botones)"
-              className={`px-3 py-2 rounded-xl font-bold border flex items-center gap-1.5 transition ${
-                isFullscreen
-                  ? 'bg-sky-500 text-slate-950 border-sky-300'
-                  : 'bg-[#060D1A] border-slate-700 text-slate-200 hover:bg-slate-800'
-              }`}
+              onClick={() => setShowToolsPanel((v) => !v)}
+              title={showToolsPanel ? 'Ocultar panel de herramientas para ampliar la partitura' : 'Mostrar panel de herramientas'}
+              className="px-2.5 py-2 rounded-xl font-bold border border-slate-700 bg-[#060D1A] hover:bg-slate-800 text-slate-200 flex items-center gap-1.5 transition"
             >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-              {isFullscreen ? 'Salir' : 'Pantalla completa'}
+              {showToolsPanel ? <PanelLeftClose className="w-4 h-4 text-sky-400" /> : <PanelLeftOpen className="w-4 h-4 text-sky-400" />}
+              <span className="hidden sm:inline">{showToolsPanel ? 'Ocultar panel' : 'Mostrar panel'}</span>
             </button>
+            {!isFullscreen && (
+              <button
+                onClick={() => setIsFullscreen(true)}
+                title="Modo pantalla completa (oculta el menú lateral)"
+                className="px-3 py-2 rounded-xl font-bold border border-slate-700 bg-[#060D1A] text-slate-200 hover:bg-slate-800 flex items-center gap-1.5 transition"
+              >
+                <Maximize2 className="w-4 h-4" />
+                <span className="hidden sm:inline">Pantalla completa</span>
+              </button>
+            )}
             <button
               onClick={() => setShowKeyboardModal(true)}
               title="Escribir notas con el teclado de la computadora o un teclado MIDI"
@@ -1645,7 +1653,7 @@ export const CreacionPartiturasModule: React.FC = () => {
               <select
                 value={selectedParticellaStaffId}
                 onChange={(e) => setSelectedParticellaStaffId(e.target.value)}
-                className="bg-[#060D1A] border border-sky-400 rounded-xl px-2.5 py-1.5 text-sky-300 font-bold"
+                className="w-full sm:w-auto max-w-full min-w-0 truncate bg-[#060D1A] border border-sky-400 rounded-xl px-2.5 py-1.5 text-sky-300 font-bold"
               >
                 {workingComp.pentagramas.map((st) => (
                   <option key={st.id} value={st.id}>
@@ -1723,9 +1731,10 @@ export const CreacionPartiturasModule: React.FC = () => {
       {/* =====================================================================
           CUERPO PRINCIPAL DEL ESTUDIO: PANEL LATERAL (4 COLS) + LIENZO DE PARTITURA (8 COLS)
          ===================================================================== */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start min-w-0">
         {/* PANEL LATERAL DE INSTRUMENTOS Y HERRAMIENTAS MUSICALES */}
-        <div className="xl:col-span-4 space-y-4">
+        {showToolsPanel && (
+        <div className="xl:col-span-4 space-y-3 min-w-0 xl:max-h-[calc(100vh-185px)] xl:overflow-y-auto xl:pr-1">
           {/* Category Switcher Tabs */}
           <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#0A1628] border border-slate-800 text-[11px] font-bold">
             {[
@@ -2681,11 +2690,12 @@ export const CreacionPartiturasModule: React.FC = () => {
             </div>
           )}
         </div>
+        )}
         {/* ===================================================================
             ÁREA CENTRAL: LIENZO DE PARTITURA TRADICIONAL (PENTAGRAMAS Y COMPASES)
            =================================================================== */}
-        <div className="xl:col-span-8 flex flex-col gap-4">
-          <div className="rounded-2xl bg-[#0A1628] border border-slate-800 p-4 shadow-2xl">
+        <div className={`${showToolsPanel ? 'xl:col-span-8' : 'xl:col-span-12'} flex flex-col gap-3 min-w-0`}>
+          <div className="rounded-2xl bg-[#0A1628] border border-slate-800 p-3 sm:p-4 shadow-2xl min-w-0">
             {/* Sheet Paper Container */}
             <div className="rounded-xl bg-[#FDFBF7] text-slate-900 p-5 border-2 border-slate-300 shadow-inner overflow-x-auto">
               {/* Sheet Header (Title, Subtitle, Composer, Arranger, Transposition State) */}
@@ -3496,7 +3506,7 @@ export const CreacionPartiturasModule: React.FC = () => {
             {/* =================================================================
                 BARRA INFERIOR: CONTROLES DE REPRODUCCIÓN, VOLUMEN Y TEMPO (Section 5)
                ================================================================= */}
-            <div className="mt-4 p-4 rounded-xl bg-[#060D1A] border border-slate-800 flex flex-col lg:flex-row items-center justify-between gap-4 text-xs">
+            <div className="mt-3 p-3 rounded-xl bg-[#060D1A] border border-slate-800 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 text-xs min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => {
@@ -3536,7 +3546,7 @@ export const CreacionPartiturasModule: React.FC = () => {
                 <select
                   value={playbackMode}
                   onChange={(e) => setPlaybackMode(e.target.value as typeof playbackMode)}
-                  className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sky-300 font-bold"
+                  className="w-full sm:w-auto max-w-full min-w-0 truncate bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sky-300 font-bold"
                 >
                   <option value="todos">🎼 Todos los Instrumentos Juntos</option>
                   <option value="instrumento_activo">

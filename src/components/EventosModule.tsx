@@ -142,40 +142,34 @@ export const EventosModule: React.FC = () => {
     notify('Calendario de eventos exportado a Excel (.csv)', 'exito');
   };
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#0A1628] border border-slate-800 rounded-2xl p-6">
+    <div className="space-y-4">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0A1628] border border-slate-800 rounded-2xl px-5 py-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-sky-400">
-            Módulo 10 • Logística de Concursos y Conciertos
-          </span>
-          <h2 className="text-2xl font-extrabold text-white mt-1 flex items-center gap-2.5">
-            <Trophy className="w-6 h-6 text-amber-400" />
-            Presentaciones, Desfiles y Eventos
+          <h2 className="text-xl font-extrabold text-white flex items-center gap-2.5">
+            <Trophy className="w-5 h-5 text-amber-400" />
+            Presentaciones y Eventos ({filteredEventos.length})
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Organiza programas musicales, órdenes de salida, uniformes reglamentarios e instrumentos requeridos para cada evento.
-          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleExportPDF}
-            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5"
+            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5"
           >
             <FileText className="w-4 h-4 text-rose-400" />
-            Exportar PDF
+            PDF
           </button>
           <button
             onClick={handleExportExcel}
-            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5"
+            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5"
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-            Exportar Excel
+            Excel
           </button>
           {currentPermissions.gestionarEventos && (
             <button
               onClick={openCreateModal}
-              className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-sky-500/20"
+              className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
               Registrar Presentación
@@ -184,13 +178,13 @@ export const EventosModule: React.FC = () => {
         </div>
       </div>
       {/* Events Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {filteredEventos.map((evt) => {
           const banda = db.bandas.find((b) => b.id === evt.bandaId);
           return (
             <div
               key={evt.id}
-              className="rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/40 p-6 flex flex-col justify-between transition"
+              className="rounded-2xl bg-[#0A1628] border border-slate-800 hover:border-sky-500/40 p-4 sm:p-5 flex flex-col justify-between transition"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">

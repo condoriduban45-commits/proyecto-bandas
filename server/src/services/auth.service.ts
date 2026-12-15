@@ -57,20 +57,30 @@ export async function loginUser(email: string, password: string) {
 
 export async function registerPublicUser(input: {
   nombre: string;
+  nickname: string;
   email: string;
   password: string;
   institucion: string;
   cargo: string;
   telefono: string;
+  rol?: string;
 }) {
+  if (input.rol && input.rol !== 'Asistente') {
+    throw forbidden('El registro público no permite seleccionar un rol privilegiado.');
+  }
   const cleanEmail = input.email.trim().toLowerCase();
-  const existing = await prisma.user.findUnique({ where: { email: cleanEmail } });
-  if (existing) {
+  const cleanNickname = input.nickname.trim().toLowerCase();
+  const existingEmail = await prisma.user.findUnique({ where: { email: cleanEmail } });
+  if (existingEmail) {
     throw conflict('Ya existe una cuenta registrada con este correo electrónico.');
+  }
+  const existingNick = await prisma.user.findUnique({ where: { nickname: cleanNickname } });
+  if (existingNick) {
+    throw conflict('Este nickname ya está en uso. Elige otro.');
   }
 
   // Seguridad: el registro público crea cuentas con rol Asistente por defecto.
-  // Un Administrador puede promover roles desde Configuración y Usuarios.
+  // Un Administrador puede promover roles desde la administración de usuarios.
   const assistantRole = await prisma.role.findUnique({ where: { codigo: 'Asistente' } });
   if (!assistantRole) {
     throw notFound('No se encontró el rol base Asistente en la base de datos.');
@@ -90,9 +100,10 @@ export async function registerPublicUser(input: {
     data: {
       rolId: assistantRole.id,
       nombre: input.nombre.trim(),
+      nickname: cleanNickname,
       email: cleanEmail,
       passwordHash,
-      cargo: input.cargo || 'Asistente de Banda Estudiantil',
+      cargo: input.cargo || 'Asistente de Dirección',
       institucion: input.institucion || 'Institución Educativa',
       telefono: input.telefono || '',
       avatarUrl: initials || 'MB',
@@ -140,6 +151,7 @@ export async function updateOwnProfile(
   userId: string,
   patch: {
     nombre?: string;
+    nickname?: string;
     cargo?: string;
     institucion?: string;
     telefono?: string;
@@ -148,10 +160,22 @@ export async function updateOwnProfile(
     especialidad?: string;
   }
 ) {
+  let cleanNickname: string | undefined;
+  if (patch.nickname !== undefined) {
+    cleanNickname = patch.nickname.trim().toLowerCase();
+    const taken = await prisma.user.findFirst({
+      where: { nickname: cleanNickname, NOT: { id: userId } },
+    });
+    if (taken) {
+      throw conflict('Este nickname ya está en uso por otro usuario.');
+    }
+  }
+
   const updated = await prisma.user.update({
     where: { id: userId },
     data: {
       ...(patch.nombre !== undefined ? { nombre: patch.nombre } : {}),
+      ...(cleanNickname !== undefined ? { nickname: cleanNickname } : {}),
       ...(patch.cargo !== undefined ? { cargo: patch.cargo } : {}),
       ...(patch.institucion !== undefined ? { institucion: patch.institucion } : {}),
       ...(patch.telefono !== undefined ? { telefono: patch.telefono } : {}),
