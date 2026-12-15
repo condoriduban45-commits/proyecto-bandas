@@ -1,0 +1,25 @@
+{
+  "version": 1.1,
+  "atDirectives": [
+    {
+      "name": "@tailwind",
+      "description": "Inserta las capas base, components, utilities o variants de Tailwind CSS v3."
+    },
+    {
+      "name": "@layer",
+      "description": "Registra estilos personalizados dentro de las capas base, components o utilities de Tailwind CSS."
+    },
+    {
+      "name": "@apply",
+      "description": "Aplica clases utilitarias de Tailwind CSS dentro de una regla CSS."
+    },
+    {
+      "name": "@screen",
+      "description": "Genera media queries usando los breakpoints configurados en tailwind.config.js."
+    },
+    {
+      "name": "@config",
+      "description": "Especifica el archivo de configuración de Tailwind CSS."
+    }
+  ]
+}

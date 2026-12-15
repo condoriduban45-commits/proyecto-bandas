@@ -2,9 +2,9 @@
   "editor.formatOnSave": true,
   "editor.tabSize": 2,
   "editor.wordWrap": "on",
-  "files.associations": {
-    "*.css": "tailwindcss"
-  },
+  "css.customData": [
+    ".vscode/tailwind-at-rules.json"
+  ],
   "tailwindCSS.experimental.classRegex": [
     ["className\\s*[:=]\\s*[\"'`]([^\"'`]*)[\"'`]"]
   ],
