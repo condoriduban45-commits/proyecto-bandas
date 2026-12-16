@@ -38,20 +38,28 @@ const envSchema = z.object({
   MAX_FILE_SIZE_MB: z.coerce.number().positive().default(15),
 });
 
+type ParsedEnv = z.infer<typeof envSchema>;
 const parsed = envSchema.safeParse(process.env);
 if (!parsed.success) {
   console.error('Error en variables de entorno:', parsed.error.flatten().fieldErrors);
   process.exit(1);
 }
 
+const data: ParsedEnv = parsed.data;
 const serverRoot = path.resolve(__dirname, '../..');
-const uploadAbsoluteDir = path.isAbsolute(parsed.data.UPLOAD_DIR)
-  ? parsed.data.UPLOAD_DIR
-  : path.resolve(serverRoot, parsed.data.UPLOAD_DIR);
+const uploadAbsoluteDir = path.isAbsolute(data.UPLOAD_DIR)
+  ? data.UPLOAD_DIR
+  : path.resolve(serverRoot, data.UPLOAD_DIR);
 
-export const env = {
-  ...parsed.data,
+export const env: ParsedEnv & {
+  serverRoot: string;
+  uploadAbsoluteDir: string;
+  hasDatabaseUrl: boolean;
+} = {
+  ...data,
+  CORS_ORIGIN: data.CORS_ORIGIN ?? 'http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001',
+  MAX_FILE_SIZE_MB: data.MAX_FILE_SIZE_MB ?? 15,
   serverRoot,
   uploadAbsoluteDir,
-  hasDatabaseUrl: Boolean(parsed.data.DATABASE_URL && !parsed.data.DATABASE_URL.includes('USUARIO:PASSWORD')),
+  hasDatabaseUrl: Boolean(data.DATABASE_URL && !data.DATABASE_URL.includes('USUARIO:PASSWORD')),
 };
