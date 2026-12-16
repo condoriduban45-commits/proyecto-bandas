@@ -6,8 +6,8 @@ import { ensureUploadDir } from './services/media.service.js';
 const app = createApp();
 ensureUploadDir();
 
-const server = app.listen(env.PORT, () => {
-  console.log(`[MARCHCORE API] Servidor escuchando en http://localhost:${env.PORT}/api/v1`);
+const server = app.listen(env.PORT, '0.0.0.0', () => {
+  console.log(`[MARCHCORE API] Servidor escuchando en http://0.0.0.0:${env.PORT}/api/v1`);
   console.log(
     `[MARCHCORE API] DATABASE_URL configurada: ${env.hasDatabaseUrl ? 'Sí' : 'Pendiente (revisa .env)'}`
   );

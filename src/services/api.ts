@@ -20,10 +20,16 @@ import type { ComposicionMusical } from '../utils/musicTheoryEngine';
 
 export const AUTH_TOKEN_KEY = 'mbm_auth_token_v1';
 
-const API_BASE =
+const RAW_API_BASE =
   (typeof import.meta !== 'undefined' &&
-    (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL) ||
-  '/api/v1';
+    (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL?.trim()) ||
+  '';
+
+const API_BASE = RAW_API_BASE
+  ? RAW_API_BASE.replace(/\/+$/, '').endsWith('/api/v1')
+    ? RAW_API_BASE.replace(/\/+$/, '')
+    : `${RAW_API_BASE.replace(/\/+$/, '')}/api/v1`
+  : '/api/v1';
 
 export class ApiError extends Error {
   public readonly status: number;

@@ -10,8 +10,6 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 4000
       - key: CORS_ORIGIN
         value: https://marchcore10.vercel.app
       - key: DATABASE_URL
