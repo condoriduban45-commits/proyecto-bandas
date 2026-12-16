@@ -105,16 +105,29 @@ export async function checkBackendHealth(): Promise<{ online: boolean; dbConnect
   if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
     return { online: false, dbConnected: false };
   }
-  try {
+  const probeOnce = async (timeoutMs: number) => {
     const res = await apiRequest<{ ok: boolean; database?: string }>('/health', {
-      timeoutMs: 2500,
+      timeoutMs,
     });
     return { online: true, dbConnected: Boolean(res.ok) };
+  };
+
+  try {
+    return await probeOnce(8000);
   } catch (err) {
     if (err instanceof ApiError && err.status === 503) {
       return { online: true, dbConnected: false };
     }
-    return { online: false, dbConnected: false };
+    // Reintento breve por si Neon serverless estaba despertando (cold start)
+    await new Promise((resolve) => window.setTimeout(resolve, 600));
+    try {
+      return await probeOnce(8000);
+    } catch (retryErr) {
+      if (retryErr instanceof ApiError && retryErr.status === 503) {
+        return { online: true, dbConnected: false };
+      }
+      return { online: false, dbConnected: false };
+    }
   }
 }
 

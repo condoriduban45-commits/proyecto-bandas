@@ -425,7 +425,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // AUTH OPERATIONS
   const login = async (email: string, password: string, remember = false) => {
-    if (backendMode === 'neon') {
+    let activeMode = backendMode;
+    if (activeMode !== 'neon') {
+      const recheck = await checkBackendHealth();
+      if (recheck.online && recheck.dbConnected) {
+        setBackendMode('neon');
+        activeMode = 'neon';
+      }
+    }
+    if (activeMode === 'neon') {
       try {
         const res = await authApi.login(email, password);
         setLocalSessionUserId(null);
@@ -497,7 +505,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
     if (!instCheck.valid) return { ok: false, error: instCheck.error };
 
-    if (backendMode === 'neon') {
+    let activeMode = backendMode;
+    if (activeMode !== 'neon') {
+      const recheck = await checkBackendHealth();
+      if (recheck.online && recheck.dbConnected) {
+        setBackendMode('neon');
+        activeMode = 'neon';
+      }
+    }
+
+    if (activeMode === 'neon') {
       try {
         const res = await authApi.register({
           nombre: nameCheck.normalized,
